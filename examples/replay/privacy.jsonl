@@ -1,0 +1,9 @@
+{"type":"pressure","measured_ms":1000,"received_ms":1000,"pressure_pa":101300.0}
+{"type":"pressure","measured_ms":2000,"received_ms":2000,"pressure_pa":101270.0}
+{"type":"motion","measured_ms":3000,"received_ms":3000,"east_m":0.0,"north_m":1.0,"error_m":0.5}
+{"type":"revoke","measured_ms":4000,"received_ms":4000}
+{"type":"fix","measured_ms":5000,"received_ms":5000,"latitude_deg":0.0,"longitude_deg":0.0,"horizontal_error_m":3.0}
+{"type":"grant","measured_ms":6000,"received_ms":6000}
+{"type":"fix","measured_ms":7000,"received_ms":7000,"latitude_deg":0.0,"longitude_deg":0.0,"horizontal_error_m":3.0}
+{"type":"conflict","measured_ms":8000,"received_ms":8000}
+{"type":"reset","measured_ms":9000,"received_ms":9000}

@@ -1,0 +1,19 @@
+[package]
+name = "hybrid-positioning"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+description = "Offline, replayable positioning policy for timestamped sensor observations"
+repository = "https://github.com/timmy518/hybrid-positioning"
+readme = "README.md"
+publish = false
+
+[workspace]
+members = ["crates/replay", "crates/ffi"]
+resolver = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

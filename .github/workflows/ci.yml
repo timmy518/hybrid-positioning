@@ -1,0 +1,64 @@
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Rust ${{ matrix.rust }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            rust: "1.85.0"
+          - os: ubuntu-24.04
+            rust: stable
+          - os: windows-latest
+            rust: stable
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Rust
+        run: rustup toolchain install ${{ matrix.rust }} --profile minimal --no-self-update
+      - name: Check formatting and warnings
+        if: runner.os == 'Linux' && matrix.rust == 'stable'
+        run: |
+          rustup component add rustfmt clippy
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
+      - name: Test the workspace
+        run: cargo test --locked --workspace
+      - name: Run the Rust example
+        run: cargo run --locked --example short_gap
+      - name: Build the native library and replay CLI
+        run: cargo build --release --locked --workspace
+      - name: Compare CLI decisions with the shared library
+        run: python tests/check_native.py target/release
+      - name: Exercise C on Linux
+        if: runner.os == 'Linux'
+        run: |
+          gcc -std=c99 -Wall -Wextra -Werror -Iinclude examples/c/smoke.c \
+              -Ltarget/release -lhp_ffi -Wl,-rpath,'$ORIGIN' -o target/release/smoke
+          ./target/release/smoke
+      - name: Exercise C on Windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /std:c11 /W4 /WX /Iinclude examples\c\smoke.c /Fotarget\release\smoke.obj target\release\hp_ffi.dll.lib /Fetarget\release\smoke.exe || exit /b 1
+          target\release\smoke.exe || exit /b 1

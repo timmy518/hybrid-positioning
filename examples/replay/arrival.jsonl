@@ -1,0 +1,8 @@
+{"type":"fix","measured_ms":1000,"received_ms":1020,"latitude_deg":0.0,"longitude_deg":0.0,"horizontal_error_m":4.0,"msl_m":12.0}
+{"type":"pressure","measured_ms":1100,"received_ms":1100,"pressure_pa":101300}
+{"type":"reset","measured_ms":7200000,"received_ms":7200000}
+{"type":"fix","measured_ms":7199999,"received_ms":7200010,"latitude_deg":0.0,"longitude_deg":0.0,"horizontal_error_m":4.0}
+{"type":"tick","measured_ms":7200020,"received_ms":7200020}
+{"type":"pressure","measured_ms":7200030,"received_ms":7200030,"pressure_pa":99500}
+{"type":"motion","measured_ms":7201000,"received_ms":7201010,"east_m":1.0,"north_m":0.0,"error_m":0.5}
+{"type":"fix","measured_ms":7202000,"received_ms":7202010,"latitude_deg":10.0,"longitude_deg":20.0,"horizontal_error_m":5.0}

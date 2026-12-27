@@ -1,0 +1,3 @@
+{"type":"fix","measured_ms":9000,"received_ms":9000,"latitude_deg":0.0,"longitude_deg":0.0005,"horizontal_error_m":4.0}
+{"type":"fix","measured_ms":2000,"received_ms":12000,"latitude_deg":0.0,"longitude_deg":0.0,"horizontal_error_m":3.0}
+{"type":"motion","measured_ms":13000,"received_ms":13000,"east_m":4.0,"north_m":0.0,"error_m":1.0}

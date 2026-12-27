@@ -1,0 +1,5 @@
+{"type":"fix","measured_ms":1000,"received_ms":1000,"latitude_deg":0.0,"longitude_deg":0.0,"horizontal_error_m":4.0,"msl_m":10.0}
+{"type":"motion","measured_ms":2000,"received_ms":2020,"east_m":3.0,"north_m":0.0,"error_m":1.0}
+{"type":"motion","measured_ms":5000,"received_ms":5000,"east_m":9.0,"north_m":0.0,"error_m":2.0}
+{"type":"tick","measured_ms":32000,"received_ms":32000}
+{"type":"fix","measured_ms":33000,"received_ms":33000,"latitude_deg":0.0,"longitude_deg":0.0009,"horizontal_error_m":5.0}
