@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(hp_ffi)
+import hp_ffi
+#endif
 
 enum PositioningError: Error {
     case incompatibleABI

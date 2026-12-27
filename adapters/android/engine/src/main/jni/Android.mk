@@ -1,5 +1,5 @@
 LOCAL_PATH := $(call my-dir)
-ENGINE_ROOT := $(LOCAL_PATH)/../../../../..
+ENGINE_ROOT := $(LOCAL_PATH)/../../../../../..
 
 include $(CLEAR_VARS)
 LOCAL_MODULE := hp_ffi

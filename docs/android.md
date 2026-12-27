@@ -1,6 +1,56 @@
 # Android foreground sample
 
-[This Kotlin app](../adapters/android) calls the [v2 C API](c-api.md) through [JNI](../adapters/android/src/main/jni/bridge.c). It targets API 35 and runs on API 26+ for arm64-v8a and x86_64. The Android framework, Kotlin standard library and native engine supply the runtime. AndroidX instrumentation and JUnit are test-only dependencies. No Google Play services library, `INTERNET` permission, background service, map or recording feature is required. The UI follows the device's English or Korean locale.
+[This Kotlin app](../adapters/android) calls the [v2 C API](c-api.md) through [JNI](../adapters/android/engine/src/main/jni/bridge.c). It targets API 35 and runs on API 26+ for arm64-v8a and x86_64. The Android framework, Kotlin standard library and native engine supply the runtime. AndroidX instrumentation and JUnit are test-only dependencies. No Google Play services library, `INTERNET` permission, background service, map or recording feature is required. The UI follows the device's English or Korean locale.
+
+## Embed the AAR in a Kotlin app
+
+The [library module](../adapters/android/engine) has no Activity, permission,
+sensor listener or recorder. The sample handles consent, units, calibration
+and lifecycle separately. Build the [Android library](https://developer.android.com/studio/projects/android-library)
+with the commands below under **Build**. Copy
+`target/android-adapter/engine/outputs/aar/engine-release.aar` into the
+host app's `libs/` directory. Add this to the host module's Kotlin DSL build.
+
+```kotlin
+dependencies {
+    implementation(files("libs/engine-release.aar"))
+}
+```
+
+Use Kotlin 2.1.20, JVM 17 and the standard library in the host. API 26+
+and either arm64-v8a or x86_64 are required. The AAR includes both native
+libraries and the consumer rule preserving the JNI names. It needs no
+sensor permissions to replay data. After the host has permission to use
+the observations, create one engine per device and monotonic clock epoch.
+
+```kotlin
+import io.github.timmy518.hybridpositioning.Engine
+import io.github.timmy518.hybridpositioning.Event
+import io.github.timmy518.hybridpositioning.Kind
+
+fun checkWalk() {
+    Engine().use { engine ->
+        engine.push(Event(Kind.FIX, 1000, latitude = 37.0, longitude = 127.0,
+            errorM = 4.0, mslM = 50.0, verticalErrorM = 1.5))
+        engine.push(Event(Kind.PRESSURE, 1000, pressurePa = 100000.0, pressureErrorPa = 2.0))
+        val moved = engine.push(Event(Kind.MOTION, 2000, eastM = 3.0, northM = 4.0, errorM = 0.5))
+        check(moved.xyz == null)
+        val result = engine.push(Event(Kind.PRESSURE, 2000, pressurePa = 99964.0, pressureErrorPa = 2.0))
+        val (x, y, z) = checkNotNull(result.xyz)
+        check(x == 3.0 && y == 4.0 && kotlin.math.abs(z - 3.0368645) < 0.000001)
+    }
+}
+```
+
+This [Kotlin API](../adapters/android/engine/src/main/java/io/github/timmy518/hybridpositioning/Event.kt)
+covers the sample's fix, displacement, calibrated step, pressure, tick,
+reset and revoke events. Supply `receivedMs` whenever delivery differs from
+measurement. Timestamps must fit 0 through 2⁵³−1 milliseconds. The supplied
+clock mappings use Android's monotonic clock. Use `Engine(comparison = true)`
+and `gps = true` only for the separate device comparison. Stop the source,
+clear the UI, submit `Kind.REVOKE` and close the instance on withdrawal.
+Create a fresh engine after consent returns. The [full C API](c-api.md)
+also supports standalone altitude, climb, radio and guarded reacquisition.
 
 ## First run
 
@@ -41,7 +91,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 python tools/build_android.py --device-tests
 ```
 
-The [build script](../tools/build_android.py) compiles the two native libraries, runs the [mapping tests](../adapters/android/src/test/java/org/example/positioning/MappingTest.kt) and lint, assembles the debug APK and checks the permissions, ABI contents and ZIP alignment for 16 KiB pages. `--offline` requires cached dependencies. `--native-only` skips Gradle. `--device-tests` also assembles the separate test APK. The script never installs an app or connects to a device.
+The [build script](../tools/build_android.py) compiles and checks the AAR, builds the sample against that exact archive, runs the [mapping tests](../adapters/android/src/test/java/org/example/positioning/MappingTest.kt) and lint, assembles the debug APK and checks the permissions, native bytes in both artifacts, ABI contents and ZIP alignment for 16 KiB pages. Android Studio normally uses the local library project. The script uses `-PusePackedEngine` to exercise the standalone AAR. `--offline` requires cached dependencies. `--native-only` skips Gradle. `--device-tests` also assembles the separate test APK. The script never installs an app or connects to a device.
 
 Find the APK at `target/android-adapter/build/outputs/apk/debug/hybrid-sample-debug.apk`. The debug build uses a local debug signing key. Production distribution needs a release build and a managed signing key.
 
@@ -63,11 +113,13 @@ With a JDK, C11 compiler, Rust and `kotlinc` on Linux, run the same Kotlin-to-na
 set -eu
 out=target/android-adapter/host
 src=adapters/android/src/main
+sdk=adapters/android/engine/src/main
 cargo build --locked -p hp-ffi --target-dir "$out"
 cc -std=c11 -Wall -Wextra -Werror -shared -fPIC -Iinclude \
-  -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" "$src/jni/bridge.c" \
+  -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" "$sdk/jni/bridge.c" \
   -L"$out/debug" -lhp_ffi -Wl,-rpath,'$ORIGIN' -o "$out/debug/libhp_android.so"
-kotlinc "$src"/java/org/example/positioning/{Mapping,Snapshot,Engine}.kt \
+kotlinc "$sdk"/java/io/github/timmy518/hybridpositioning/*.kt \
+  "$src"/java/org/example/positioning/{Mapping,Display}.kt \
   adapters/android/tests/NativeSmoke.kt -include-runtime -d "$out/test.jar"
 java -Xcheck:jni -Djava.library.path="$out/debug" -jar "$out/test.jar"
 ```

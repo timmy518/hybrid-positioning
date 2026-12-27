@@ -9,7 +9,7 @@ _Static_assert(sizeof(hp_v2_decision) == HP_V2_DECISION_SIZE, "decision layout")
 _Static_assert(sizeof(hp_v2_xyz) == HP_V2_XYZ_SIZE, "xyz layout");
 
 JNIEXPORT jlong JNICALL
-Java_org_example_positioning_Engine_create(JNIEnv *env, jobject self, jboolean comparison) {
+Java_io_github_timmy518_hybridpositioning_Engine_create(JNIEnv *env, jobject self, jboolean comparison) {
     (void)env;
     (void)self;
     hp_v2_config config;
@@ -23,14 +23,14 @@ Java_org_example_positioning_Engine_create(JNIEnv *env, jobject self, jboolean c
 }
 
 JNIEXPORT jboolean JNICALL
-Java_org_example_positioning_Engine_destroy(JNIEnv *env, jobject self, jlong handle) {
+Java_io_github_timmy518_hybridpositioning_Engine_destroy(JNIEnv *env, jobject self, jlong handle) {
     (void)env;
     (void)self;
     return hp_v2_destroy((hp_engine *)(intptr_t)handle) == HP_OK;
 }
 
 JNIEXPORT jdoubleArray JNICALL
-Java_org_example_positioning_Engine_step(
+Java_io_github_timmy518_hybridpositioning_Engine_step(
     JNIEnv *env, jobject self, jlong handle, jint kind, jlong measured, jlong received,
     jboolean gps, jdouble latitude, jdouble longitude, jdouble error, jdouble msl,
     jdouble vertical_error, jdouble pressure, jdouble pressure_error, jdouble east, jdouble north,

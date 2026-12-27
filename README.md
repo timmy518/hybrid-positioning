@@ -53,10 +53,11 @@ Open [tools/viewer/index.html](tools/viewer/index.html) from a local checkout fo
 | --- | --- |
 | Use the Rust library | [XYZ example](examples/xyz.rs) · [Decision rules, limits and units](docs/engine.md) |
 | Call the native library | [C header](include/hybrid_positioning.h) · [ABI v2 and v1 compatibility](docs/c-api.md) · [C example](examples/c/smoke.c) |
-| Try a device adapter | [Kotlin / Android](docs/android.md) · [Swift and C#](docs/bindings.md) |
+| Try a device adapter | [Android AAR and Kotlin sample](docs/android.md) · [iOS XCFramework](docs/bindings.md#build-the-ios-xcframework) · [Swift and C#](docs/bindings.md) |
 | Reproduce decisions | [JSONL schema and CLI](docs/replay.md) · [Synthetic recordings](examples/replay/) · [Expected results](examples/expected/) |
 | Solve a position from ranges | [Corrected satellite pseudoranges or surveyed local anchors](docs/solvers.md) |
 | Evaluate local evidence | [Radio fingerprints, route hints, terrain and floor checks](docs/site.md) |
+| Check the impact of delayed delivery | [Compare receipt order with a separate zero-delay simulation](docs/evaluation.md#separate-delivery-time-from-hindsight) |
 | Compare versions or outages | [CSV conversion, reference metrics and signal masking](docs/evaluation.md) |
 
 ```sh

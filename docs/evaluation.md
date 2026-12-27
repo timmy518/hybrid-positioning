@@ -2,8 +2,9 @@
 
 Use Python 3.9+ with the standard library. Run from the repository root. The
 [tool](../tools/evaluation/hp_eval.py) reads local files and writes UTF-8
-compatible ASCII to standard output. Only `outages` launches a program. Supply
-a trusted local build of [hp-replay](replay.md). All examples here are synthetic.
+compatible ASCII to standard output. The `outages` command and the separate
+timing and continuity studies launch a trusted local build of
+[hp-replay](replay.md). All examples here are synthetic.
 
 ```sh
 python -m unittest discover -s tools/evaluation -v
@@ -77,6 +78,73 @@ and replay with `--mode device_gnss` or `--mode system`. Keep the source labels.
 If delivery times are missing, stop at CSV. The tool never infers receipts.
 Keep any externally inferred timelines separately labelled as inferred and
 exclude them from live timing claims. No raw satellite solution is computed.
+
+## Separate delivery time from hindsight
+
+Use [timing.py](../tools/evaluation/timing.py) with a trusted local replay
+binary to examine the effect of delivery latency. Both runs use fresh engines
+with the same default settings. Select `--mode device_gnss` or `--mode system`
+for a separate comparison. The default is independent.
+
+```sh
+python tools/evaluation/timing.py examples/replay/parking.jsonl --replay target/release/hp-replay
+```
+
+The second fix was measured at 2 s, before the 9 s fix, but arrived at 12 s.
+With recorded delivery, that fix is ten seconds old and rejected. A second
+pass places it at 2 s, when it would have been fresh. The two fixes exchange
+order. One outcome changes, at original line 2. Only `recorded_delivery`
+reproduces what was available to the real-time engine.
+
+| Output | Interpretation |
+| --- | --- |
+| `recorded_delivery` | Event reasons and counts of visible horizontal positions, absolute heights and complete local XYZ tuples in receipt order |
+| `retrospective_zero_delay` | The same counts with eligible observations delivered at measurement time. A hypothetical result for diagnosis only |
+| `delivery_ms` | Nearest-rank p50, p95 and maximum delivery delay among eligible observations. Empty groups give nulls |
+| `reordered_rows` | Number of rows whose ordinal position differs between passes |
+| `changed_outcomes` | Number of original events whose horizontal or vertical state, event reason, vertical reason, XYZ availability or MSL availability changes. This comparison omits numeric estimates |
+| `first_changed_line` | Earliest affected line in the original file, or null |
+
+Use one device and one monotonic epoch per file. Receipts must be ordered,
+and each measurement must precede or equal its receipt. The timing study
+requires reset, revoke, grant and both conflict controls to use current
+time. These controls are barriers. No event moves across them. Ticks keep
+their actual delivery time. Measurements while disabled or acquired at
+or before the latest barrier keep their delivery times in both passes.
+They count as `protected_observations` and are excluded from delay
+percentiles. Equal times preserve file order. An invalid timeline fails
+this study. Use the ordinary replay command to inspect rejected clocks.
+
+### Optional private clock log
+
+To check original nanoseconds and sub-millisecond ordering, save this
+synthetic companion for the three parking events as `local/clocks.jsonl`.
+
+```jsonl
+{"version":1,"device_slot":1,"boot":1,"clock":"elapsed_realtime","uncertainty_ns":"1000","utc_offset_ns":null,"calibration":1,"map":null}
+{"line":1,"measured_ns":"9000000000","received_ns":"9000000000"}
+{"line":2,"measured_ns":"2000000000","received_ns":"12000000000"}
+{"line":3,"measured_ns":"13000000000","received_ns":"13000000000"}
+```
+
+```sh
+python tools/evaluation/timing.py examples/replay/parking.jsonl --clock-log local/clocks.jsonl --replay target/release/hp-replay
+```
+
+The first row has format version 1. Use temporary positive 32-bit device
+and boot numbers and one clock label (`elapsed_realtime`, `continuous` or
+`monotonic`). Calibration and map revisions are unsigned 32-bit numbers or
+null. Conversion uncertainty and UTC minus monotonic time are decimal
+integer strings in nanoseconds or null. Only the UTC offset may be signed.
+Record these values for provenance. The tool never derives missing times
+or modifies the engine policy using this metadata.
+
+Every event needs a one-based line number and two unsigned 64-bit decimal
+strings for the original times. Whole milliseconds must match the replay
+file after integer truncation. The engine still receives milliseconds.
+The log can refine sorting and delay summaries. It cannot prove sensor
+identity, accuracy or clock synchronization. The summary omits raw
+measurements, clock offsets and identifiers. Keep both files private.
 
 ## Compare releases
 

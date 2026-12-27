@@ -1,5 +1,10 @@
 package org.example.positioning
 
+import io.github.timmy518.hybridpositioning.Engine
+import io.github.timmy518.hybridpositioning.Event
+import io.github.timmy518.hybridpositioning.Kind
+import io.github.timmy518.hybridpositioning.Stride
+
 import kotlin.math.abs
 
 // Host JVM test. Uses the same JNI bridge and engine as the app, without Android.

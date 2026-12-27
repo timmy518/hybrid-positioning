@@ -1,9 +1,9 @@
-package org.example.positioning
+package io.github.timmy518.hybridpositioning
 
 import java.io.Closeable
 
 // One owner per stream. No native handle is shared with the Activity or listeners.
-internal class Engine(private val comparison: Boolean = false) : Closeable {
+class Engine(private val comparison: Boolean = false) : Closeable {
     companion object {
         init {
             System.loadLibrary("hp_ffi")
@@ -30,8 +30,10 @@ internal class Engine(private val comparison: Boolean = false) : Closeable {
             Kind.PRESSURE, Kind.MOTION -> require(!comparison)
             else -> Unit
         }
+        // Reset and revoke must still clear previous state with malformed clocks.
         val fields = step(
-            handle, e.kind.code, e.measuredMs, e.receivedMs, e.gps,
+            handle, e.kind.code, e.measuredMs.coerceIn(0L, MAX_MS),
+            e.receivedMs.coerceIn(0L, MAX_MS), e.gps,
             e.latitude, e.longitude, e.errorM, e.mslM ?: Double.NaN,
             e.verticalErrorM ?: Double.NaN, e.pressurePa, e.pressureErrorPa ?: Double.NaN,
             e.eastM, e.northM, e.stride?.meters ?: Double.NaN, e.stride?.heading ?: Double.NaN,

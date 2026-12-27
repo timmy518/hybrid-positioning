@@ -25,12 +25,6 @@ android {
         }
     }
 
-    externalNativeBuild {
-        ndkBuild {
-            path file('src/main/jni/Android.mk')
-            buildStagingDirectory file('../../target/android-adapter/cxx')
-        }
-    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -41,6 +35,11 @@ android {
 }
 
 dependencies {
+    if (project.hasProperty('usePackedEngine')) {
+        implementation files('../../target/android-adapter/engine/outputs/aar/engine-release.aar')
+    } else {
+        implementation project(':engine')
+    }
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'

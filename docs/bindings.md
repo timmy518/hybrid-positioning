@@ -68,6 +68,36 @@ The macOS build tests the adapter on the host. An iOS application needs its
 own native build for the target architecture and platform, consent handling
 and sensor lifecycle.
 
+## Build the iOS XCFramework
+
+On a Mac with full Xcode selected, install the
+[Rust iOS targets](https://doc.rust-lang.org/rustc/platform-support/apple-ios.html)
+and use the same checkout for all components.
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+python3 tools/build_apple.py
+```
+
+[The build script](../tools/build_apple.py) creates
+`target/apple/HybridPositioning.xcframework`. It packages separate device
+and simulator static archives with the public C header and a Swift module
+map. The iOS and iPadOS deployment target is 15. The device slice is ARM64.
+The simulator slice supports ARM64 and x86_64. The script checks the
+[XCFramework](https://developer.apple.com/documentation/xcode/creating-a-multiplatform-binary-framework-bundle)
+metadata and links the Swift example against every packaged architecture.
+These are compile and link checks. The native macOS example above runs the
+calculations. No provisioning profile, signing identity or device is used.
+
+Add the XCFramework to **Frameworks, Libraries, and Embedded Content** in the
+host's Xcode target and select **Do Not Embed** for this static library.
+Add [Positioning.swift](../adapters/apple/Positioning.swift) and optionally
+[AppleInput.swift](../adapters/apple/AppleInput.swift) to that target.
+The Swift wrappers import `hp_ffi` from the framework. Do not add the
+command-line `main.swift` to the app. Within the host target, use
+`let engine = try Positioning()`, `try engine.push(observation)` and
+`try decision.xyz()`. Close the engine when its session ends.
+
 ## C# on Windows (x64)
 
 In PowerShell, use the .NET Framework compiler that ships with the 64-bit

@@ -86,16 +86,36 @@ def solvers():
     print("Verified both solvers with and without geoid input")
 
 
+def guide_sample(heading, language):
+    guide = (ROOT / "docs/evaluation.md").read_text(encoding="utf-8")
+    section = guide.split(heading + "\n", 1)[1].split("\n##", 1)[0]
+    return section.split("```" + language + "\n", 1)[1].split("```", 1)[0].encode("utf-8")
+
+
+def delivery_timing():
+    command = [sys.executable, "-B", "tools/evaluation/timing.py", "--replay", CLI]
+    with tempfile.TemporaryDirectory() as work:
+        clocks = Path(work) / "clocks.jsonl"
+        clocks.write_bytes(guide_sample("### Optional private clock log", "jsonl"))
+        report = json.loads(run(*command, "examples/replay/parking.jsonl", "--clock-log", clocks).stdout)
+        assert report["clock_log_checked"] and report["delivery_ms"]["p95"] == 10000
+        assert report["reordered_rows"] == 2 and report["changed_outcomes"] == 1
+        assert report["first_changed_line"] == 2
+        assert report["recorded_delivery"]["reasons"]["stale"] == 1
+        assert report["retrospective_zero_delay"]["reasons"]["fix"] == 2
+    for name, reason in (("arrival", "before_reset"), ("privacy", "disabled")):
+        report = json.loads(run(*command, "examples/replay/" + name + ".jsonl").stdout)
+        assert report["protected_observations"] == 1
+        for timing in ("recorded_delivery", "retrospective_zero_delay"):
+            assert report[timing]["reasons"][reason] == 1
+    print("Verified delayed delivery, nanosecond timing and control boundaries")
+
+
 def evaluation():
-    doc = (ROOT / "docs/evaluation.md").read_text(encoding="utf-8")
-
-    def block(language):
-        return doc.split("```" + language + "\n", 1)[1].split("```", 1)[0].encode("utf-8")
-
     with tempfile.TemporaryDirectory() as work:
         csv, events, result, ref = [Path(work) / name for name in ("test.csv", "events", "result", "ref")]
-        csv.write_bytes(block("csv"))
-        ref.write_bytes(block("jsonl"))
+        csv.write_bytes(guide_sample("## Convert a recording", "csv"))
+        ref.write_bytes(guide_sample("## Evaluate against independent references", "jsonl"))
         events.write_bytes(run(*EVAL, "csv", csv).stdout)
         result.write_bytes(run(CLI, events).stdout)
         same = json.loads(run(*EVAL, "diff", result, result).stdout)
@@ -119,3 +139,4 @@ if __name__ == "__main__":
     site()
     solvers()
     evaluation()
+    delivery_timing()

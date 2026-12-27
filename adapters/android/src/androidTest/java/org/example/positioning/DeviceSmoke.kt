@@ -1,5 +1,9 @@
 package org.example.positioning
 
+import io.github.timmy518.hybridpositioning.Engine
+import io.github.timmy518.hybridpositioning.Event
+import io.github.timmy518.hybridpositioning.Kind
+
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
@@ -12,6 +16,8 @@ import android.widget.TextView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -127,5 +133,23 @@ class DeviceSmoke {
                 assertFalse(a.hasText("37.000000°"))
             }
         }
+    }
+
+    @Test fun displaysIndependentAgesAndMissingValues() {
+        val snap = Engine().use { engine ->
+            engine.push(Event(Kind.FIX, 1000, latitude = 0.0, longitude = 0.0, errorM = 0.001))
+            engine.push(Event(Kind.PRESSURE, 1800, pressurePa = 100000.0))
+        }
+        assertNull(snap.xyz)
+        assertFalse(snap.synchronized)
+        assertEquals("verified", snap.source)
+        assertEquals("barometer", snap.verticalSource)
+        val text = snap.display(2000)
+        assertTrue(text.contains("age 1000 ms"))
+        assertTrue(text.contains("age 200 ms"))
+        assertTrue(text.contains("Up 0.00 m"))
+        assertTrue(text.contains("1.000e-03 m"))
+        assertTrue(text.contains("MSL —"))
+        assertFalse(text.contains("NaN"))
     }
 }

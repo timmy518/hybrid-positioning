@@ -1,5 +1,9 @@
 package org.example.positioning
 
+import io.github.timmy518.hybridpositioning.Event
+import io.github.timmy518.hybridpositioning.Kind
+import io.github.timmy518.hybridpositioning.Stride
+
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -88,28 +92,16 @@ class MappingTest {
         assertNull(walk.step(3_000_000_000, 9_000_000_000, 1f))
     }
 
-    @Test fun displaysIndependentAgesAndMissingValues() {
-        val fields = DoubleArray(24) { Double.NaN }
-        fields[0] = 1.0
-        fields[1] = 4.0
-        fields[2] = 0.0
-        fields[6] = 1000.0
-        fields[11] = 3.0
-        fields[12] = 0.0
-        fields[13] = 6.0
-        fields[15] = 0.0
-        fields[17] = 1800.0
-        fields[18] = 0.0
-        val snap = Snapshot(fields)
-        assertNull(snap.xyz)
-        assertFalse(snap.synchronized)
-        assertEquals("verified", snap.source)
-        assertEquals("barometer", snap.verticalSource)
-        val text = snap.display(2000)
-        assertTrue(text.contains("age 1000 ms"))
-        assertTrue(text.contains("age 200 ms"))
-        assertTrue(text.contains("Up 0.00 m"))
-        assertTrue(text.contains("MSL —"))
-        assertFalse(text.contains("NaN"))
+    @Test fun missingCoordinateFieldsNeverBecomeZero() {
+        assertThrows(IllegalArgumentException::class.java) { Event(Kind.FIX, 1) }
+        assertThrows(IllegalArgumentException::class.java) { Event(Kind.PRESSURE, 1) }
+        assertThrows(IllegalArgumentException::class.java) { Event(Kind.MOTION, 1) }
+        assertThrows(IllegalArgumentException::class.java) {
+            Event(Kind.FIX, 1, latitude = 1.0, longitude = 2.0, errorM = 1.0, verticalErrorM = 1.0)
+        }
+        assertThrows(IllegalArgumentException::class.java) { Stride(Double.NaN, 0.0, 0.0, 0.0) }
+        val zero = Event(Kind.FIX, 0, latitude = 0.0, longitude = 0.0, errorM = 0.0)
+        assertEquals("Event(FIX)", zero.toString())
+        assertEquals(0.0, zero.latitude, 0.0)
     }
 }

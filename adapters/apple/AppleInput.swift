@@ -1,4 +1,7 @@
 import CoreLocation
+#if canImport(hp_ffi)
+import hp_ffi
+#endif
 
 // Value conversion only. The host supplies both times in the same monotonic epoch.
 enum AppleInput {

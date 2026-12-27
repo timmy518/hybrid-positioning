@@ -1,37 +1,10 @@
 package org.example.positioning
 
+import io.github.timmy518.hybridpositioning.Event
+import io.github.timmy518.hybridpositioning.Kind
+import io.github.timmy518.hybridpositioning.Stride
+
 private const val NS_PER_MS = 1_000_000L
-
-// Only this subset of hybrid_positioning.h is used by the sample.
-internal enum class Kind(val code: Int) {
-    FIX(1), MOTION(2), PRESSURE(3), TICK(4), RESET(5), REVOKE(6)
-}
-
-internal data class Event(
-    val kind: Kind,
-    val measuredMs: Long,
-    val receivedMs: Long = measuredMs,
-    val gps: Boolean = false,
-    val latitude: Double = 0.0,
-    val longitude: Double = 0.0,
-    val errorM: Double = 0.0,
-    val mslM: Double? = null,
-    val verticalErrorM: Double? = null,
-    val pressurePa: Double = 0.0,
-    val pressureErrorPa: Double? = null,
-    val eastM: Double = 0.0,
-    val northM: Double = 0.0,
-    val stride: Stride? = null
-)
-
-// Straight-path calibration. A phone's orientation alone does not identify
-// the direction of travel. Require an explicit true bearing and both bounds.
-internal data class Stride(
-    val meters: Double,
-    val heading: Double,
-    val metersError: Double,
-    val headingError: Double
-)
 
 private fun String.number() = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 

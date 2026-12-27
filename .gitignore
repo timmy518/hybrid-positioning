@@ -8,6 +8,11 @@
 **/bin/Release/
 **/obj/
 *.apk
+*.aar
+*.xcframework/
+*.mobileprovision
+*.p12
+*.a
 *.aab
 *.jks
 *.keystore

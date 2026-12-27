@@ -1,5 +1,8 @@
 import CoreLocation
 import Foundation
+#if canImport(hp_ffi)
+import hp_ffi
+#endif
 
 // Synthetic observations only. Keep checks active in optimized builds.
 func checkSources() throws {

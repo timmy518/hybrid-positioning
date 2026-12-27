@@ -1,10 +1,12 @@
-"""Build the two native libraries and the foreground sample. Never select or install on a device."""
+"""Package the Kotlin AAR and build its foreground consumer. Never select or install on a device."""
 import argparse
+import io
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +19,26 @@ def execute(args, env, capture=False):
     result = subprocess.run(args, cwd=ROOT, env=env, check=True,
                             stdout=subprocess.PIPE if capture else None, text=True)
     return result.stdout
+
+
+def verify_aar(aar):
+    with zipfile.ZipFile(aar) as archive:
+        manifest = ET.fromstring(archive.read("AndroidManifest.xml"))
+        if any(child.tag != "uses-sdk" for child in manifest):
+            raise SystemExit("engine AAR declares permissions, features or app components")
+        path = "io/github/timmy518/hybridpositioning/"
+        with zipfile.ZipFile(io.BytesIO(archive.read("classes.jar"))) as jar:
+            classes = {name for name in jar.namelist() if name.endswith(".class")}
+            required = {path + name + ".class" for name in ("Engine", "Event", "Kind", "Snapshot", "Stride")}
+            if not required <= classes or any(not name.startswith(path) for name in classes):
+                raise SystemExit("wrong classes in engine AAR")
+        if b"io.github.timmy518.hybridpositioning.Engine" not in archive.read("proguard.txt"):
+            raise SystemExit("missing JNI name preservation")
+        libraries = {f"jni/{abi}/libhp_{lib}.so" for abi in TARGETS for lib in ("android", "ffi")}
+        if libraries != {n for n in archive.namelist() if n.endswith(".so")}:
+            raise SystemExit("wrong native contents in engine AAR")
+        print("Verified", aar, aar.stat().st_size, "bytes")
+        return {name.replace("jni/", "lib/"): archive.read(name) for name in libraries}
 
 
 def main():
@@ -57,9 +79,14 @@ def main():
     gradle = shutil.which("gradle.bat" if suffix else "gradle")
     if not gradle:
         parser.error("add Gradle 8.11.1 to PATH")
-    tests = ["assembleDebugAndroidTest"] if args.device_tests else []
-    execute([gradle, "--no-daemon", "--max-workers=4", *offline, "-p", "adapters/android",
-             "testDebugUnitTest", "lintDebug", "assembleDebug", *tests], env)
+    command = [gradle, "--no-daemon", "--max-workers=4", *offline, "-p", "adapters/android"]
+    execute([*command, ":engine:assembleRelease", ":engine:lintRelease"], env)
+    aar = ROOT / "target/android-adapter/engine/outputs/aar/engine-release.aar"
+    libraries = verify_aar(aar)
+    # Consume the actual archive to catch incomplete JNI packaging or invisible APIs.
+    tests = [":assembleDebugAndroidTest"] if args.device_tests else []
+    execute([*command, "-PusePackedEngine", ":testDebugUnitTest", ":lintDebug",
+             ":assembleDebug", *tests], env)
     apk = ROOT / "target/android-adapter/build/outputs/apk/debug/hybrid-sample-debug.apk"
     build_tools = sdk / "build-tools/35.0.0"
     permissions = execute([build_tools / ("aapt" + suffix), "dump", "permissions", apk], env, True)
@@ -74,7 +101,9 @@ def main():
         if native != {f"lib/{abi}/lib{lib}.so" for abi in TARGETS for lib in ("hp_ffi", "hp_android")}:
             raise SystemExit("missing or unexpected native library")
         for entry in sorted(native):
-            print(entry, len(archive.read(entry)), "bytes")
+            if archive.read(entry) != libraries[entry]:
+                raise SystemExit("app and AAR libraries differ")
+            print(entry, len(libraries[entry]), "bytes")
     print("Verified", apk)
 
 

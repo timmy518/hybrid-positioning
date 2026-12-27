@@ -95,9 +95,9 @@ jobs:
           & .\target\bindings\Smoke.exe
 
   apple:
-    name: Swift and Core Location / macOS
+    name: Swift, Core Location and iOS XCFramework / macOS
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,6 +111,12 @@ jobs:
             -Ltarget/release -lhp_ffi -Xlinker -rpath -Xlinker "$PWD/target/release" \
             -o target/bindings/swift-smoke
           target/bindings/swift-smoke
+      - name: Build the iOS library and link Swift for device and simulators
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          python3 tools/build_apple.py
 
   android:
     name: Android / arm64-v8a and x86_64
@@ -141,7 +147,7 @@ jobs:
           echo "$RUNNER_TEMP/gradle-8.11.1/bin" >> "$GITHUB_PATH"
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-      - name: Test, lint, assemble and check APK contents
+      - name: Test, lint and verify the AAR and its APK consumer
         env:
           RUSTUP_TOOLCHAIN: stable
         run: python3 tools/build_android.py --device-tests

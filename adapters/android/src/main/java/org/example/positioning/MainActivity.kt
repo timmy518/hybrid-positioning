@@ -1,5 +1,11 @@
 package org.example.positioning
 
+import io.github.timmy518.hybridpositioning.Engine
+import io.github.timmy518.hybridpositioning.Event
+import io.github.timmy518.hybridpositioning.Kind
+import io.github.timmy518.hybridpositioning.Snapshot
+import io.github.timmy518.hybridpositioning.Stride
+
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.app.Activity

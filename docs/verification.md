@@ -25,6 +25,7 @@ The [workflow](../.github/workflows/ci.yml) exercises the public interfaces. Fol
 | [Native parity](../tests/check_native.py) | The C layouts, status codes, missing flags and values agree with replay on the synthetic recordings. Base ABI v1 retains its fix-only altitude semantics. |
 | [Recorded results](../tests/verify_examples.py) | All published input rows match [expected decisions](../examples/expected/). Solver, site, conversion and evaluation pipelines also run against the real binaries. |
 | [Web parity](../tests/check_web.js) | The compiled Rust adapter has no host imports and reproduces every expected row within the documented tolerance. |
+| [Delivery timing](evaluation.md#separate-delivery-time-from-hindsight) | Compare receipt order with a hypothetical zero-delay replay, verify original nanosecond clocks and protect segment boundaries. |
 | [Synthetic outages](evaluation.md#full-window-regression-with-a-known-reference) | The controlled cases span all six windows and detect unexpected changes in expiration, recovery or the comparison baseline. |
 
 ## Size and timing

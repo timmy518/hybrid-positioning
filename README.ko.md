@@ -53,10 +53,11 @@ cargo run --locked -q -p hp-replay -- examples/replay/xyz.jsonl
 | --- | --- |
 | Rust 라이브러리 사용 | [XYZ 예제](examples/xyz.rs) · [판정 규칙·한계·단위](docs/engine.md) |
 | 네이티브 라이브러리 호출 | [C 헤더](include/hybrid_positioning.h) · [ABI v2와 v1 호환성](docs/c-api.md) · [C 예제](examples/c/smoke.c) |
-| 기기별 연동 | [Kotlin / Android](docs/android.md) · [Swift와 C#](docs/bindings.md) |
+| 기기별 연동 | [Android AAR와 Kotlin 예제](docs/android.md) · [iOS XCFramework](docs/bindings.md#build-the-ios-xcframework) · [Swift와 C#](docs/bindings.md) |
 | 판정 재현 | [JSONL 형식과 명령어](docs/replay.md) · [합성 기록](examples/replay/) · [기대 결과](examples/expected/) |
 | 거리 관측으로 위치 계산 | [보정된 위성 의사거리와 위치를 아는 주변 기준점](docs/solvers.md) |
 | 현지 자료 활용 | [무선 지문·통신 경로 후보·지형·층 판정](docs/site.md) |
+| 지연 도착의 영향 확인 | [실제 수신 순서와 지연이 없다고 가정한 사후 판정 비교](docs/evaluation.md#separate-delivery-time-from-hindsight) |
 | 버전별·단절 구간별 비교 | [CSV 변환·기준 경로 비교·신호 가림 시험](docs/evaluation.md) |
 
 ```sh
