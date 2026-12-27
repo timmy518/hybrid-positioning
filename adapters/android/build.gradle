@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+    id 'org.jetbrains.kotlin.android' version '2.1.20'
+}
+
+layout.buildDirectory.set(file('../../target/android-adapter/build'))
+
+android {
+    namespace 'org.example.positioning'
+    compileSdk 35
+    ndkVersion '28.2.13676358'
+    if (System.getenv('ANDROID_NDK_HOME')) {
+        ndkPath System.getenv('ANDROID_NDK_HOME')
+    }
+
+    defaultConfig {
+        applicationId 'org.example.positioning'
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName '0.2.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+    }
+
+    externalNativeBuild {
+        ndkBuild {
+            path file('src/main/jni/Android.mk')
+            buildStagingDirectory file('../../target/android-adapter/cxx')
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

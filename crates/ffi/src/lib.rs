@@ -1,9 +1,12 @@
-//! Version 1 of the C interface declared in include/hybrid_positioning.h.
+//! Base and additive XYZ interfaces declared in include/hybrid_positioning.h.
 #![deny(unsafe_op_in_unsafe_fn)]
 
-use hybrid_positioning::{Config, Decision, Engine, Event, Sample};
+use hybrid_positioning::{Config, Decision, Engine, Event, Mode, Sample};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
+
+mod v2;
+pub use v2::*;
 
 pub const HP_OK: u32 = 0;
 pub const HP_NULL: u32 = 1;
@@ -21,7 +24,11 @@ pub const HP_GRANT: u32 = 7;
 pub const HP_CONFLICT: u32 = 8;
 
 /// Only a pointer to this private representation crosses the ABI.
-pub struct HpEngine(Option<Engine>);
+pub struct HpEngine {
+    active: Option<Engine>,
+    // Only v2 accepts a source policy. Keep the versions separate on push.
+    mode: Option<Mode>,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -158,13 +165,12 @@ pub extern "C" fn hp_abi_version() -> u32 {
     1
 }
 
-/// Creates an enabled engine. Null config selects the engine defaults.
-///
-/// # Safety
-/// Non-null pointers must be aligned and disjoint. Config must be readable
-/// and initialized, and out must be writable for the duration of this call.
-#[no_mangle]
-pub unsafe extern "C" fn hp_v1_create(config: *const HpConfig, out: *mut *mut HpEngine) -> u32 {
+// Both versions have the same pointer, ownership and failure contracts.
+unsafe fn create<C>(
+    config: *const C,
+    out: *mut *mut HpEngine,
+    build: impl FnOnce(Option<&C>) -> Option<HpEngine>,
+) -> u32 {
     if out.is_null() {
         return HP_NULL;
     }
@@ -172,22 +178,70 @@ pub unsafe extern "C" fn hp_v1_create(config: *const HpConfig, out: *mut *mut Hp
     unsafe { out.write(ptr::null_mut()) };
     boundary(|| {
         // SAFETY: A non-null config points to initialized caller-owned data.
-        let config = match unsafe { config.as_ref() } {
-            None => Config::default(),
-            Some(c) => Config {
-                max_age_ms: c.max_age_ms,
-                max_gap_ms: c.max_gap_ms,
-                max_error_m: c.max_error_m,
-            },
-        };
-        let Ok(engine) = Engine::new(config) else {
+        let Some(engine) = build(unsafe { config.as_ref() }) else {
             return HP_INVALID_CONFIG;
         };
-        let handle = Box::into_raw(Box::new(HpEngine(Some(engine))));
+        let handle = Box::into_raw(Box::new(engine));
         // SAFETY: Transfer ownership through the same validated output slot.
         unsafe { out.write(handle) };
         HP_OK
     })
+}
+
+unsafe fn push<E: Copy, D: Default>(
+    engine: *mut HpEngine,
+    event: *const E,
+    out: *mut D,
+    process: impl FnOnce(&mut Engine, Option<Mode>, E) -> Option<D>,
+) -> u32 {
+    if out.is_null() {
+        return HP_NULL;
+    }
+    // SAFETY: The output slot is writable and separate from the inputs.
+    unsafe { out.write(D::default()) };
+    if engine.is_null() || event.is_null() {
+        return HP_NULL;
+    }
+    boundary(|| {
+        // SAFETY: The caller grants exclusive use of this live handle.
+        let handle = unsafe { &mut *engine };
+        // Leave the handle empty if push unwinds. Never reuse partial state.
+        let Some(mut engine) = handle.active.take() else {
+            return HP_INTERNAL;
+        };
+        // SAFETY: The event is initialized and readable by contract.
+        let decision = process(&mut engine, handle.mode, unsafe { event.read() });
+        handle.active = Some(engine);
+        let Some(decision) = decision else {
+            return HP_INVALID_EVENT;
+        };
+        // SAFETY: Publish a complete decision into the caller's output slot.
+        unsafe { out.write(decision) };
+        HP_OK
+    })
+}
+
+/// Creates an enabled engine. Null config selects the engine defaults.
+///
+/// # Safety
+/// Non-null pointers must be aligned and disjoint. Config must be readable
+/// and initialized, and out must be writable for the duration of this call.
+#[no_mangle]
+pub unsafe extern "C" fn hp_v1_create(config: *const HpConfig, out: *mut *mut HpEngine) -> u32 {
+    // SAFETY: Forward the caller's pointer guarantees to the shared boundary.
+    unsafe {
+        create(config, out, |config| {
+            let limits = config.map_or_else(Config::default, |c| Config {
+                max_age_ms: c.max_age_ms,
+                max_gap_ms: c.max_gap_ms,
+                max_error_m: c.max_error_m,
+            });
+            Some(HpEngine {
+                active: Some(Engine::new(limits).ok()?),
+                mode: None,
+            })
+        })
+    }
 }
 
 /// Processes one event. A successful call may still return a rejection decision.
@@ -202,43 +256,27 @@ pub unsafe extern "C" fn hp_v1_push(
     event: *const HpEvent,
     out: *mut HpDecision,
 ) -> u32 {
-    if out.is_null() {
-        return HP_NULL;
+    // SAFETY: The caller satisfies the shared push contract.
+    unsafe {
+        push(engine, event, out, |engine, mode, event| {
+            if mode.is_some() {
+                return None;
+            }
+            Some(HpDecision::from(engine.push_legacy(event.decode()?)))
+        })
     }
-    // SAFETY: The output slot is writable and separate from the inputs.
-    unsafe { out.write(HpDecision::default()) };
-    if engine.is_null() || event.is_null() {
-        return HP_NULL;
-    }
-    boundary(|| {
-        // SAFETY: The event is initialized and readable by contract.
-        let Some(event) = unsafe { event.read() }.decode() else {
-            return HP_INVALID_EVENT;
-        };
-        // SAFETY: The caller grants exclusive use of this live handle.
-        let slot = unsafe { &mut (*engine).0 };
-        // Leave the handle empty if push unwinds. Never reuse partial state.
-        let Some(mut engine) = slot.take() else {
-            return HP_INTERNAL;
-        };
-        let decision = HpDecision::from(engine.push(event));
-        *slot = Some(engine);
-        // SAFETY: Publish a complete decision into the caller's output slot.
-        unsafe { out.write(decision) };
-        HP_OK
-    })
 }
 
 /// Releases the engine. Null is allowed.
 ///
 /// # Safety
-/// A non-null pointer must come from a successful hp_v1_create in this library,
+/// A non-null pointer must come from a successful create in this library,
 /// have no concurrent users and never be used again, even on error.
 #[no_mangle]
 pub unsafe extern "C" fn hp_v1_destroy(engine: *mut HpEngine) -> u32 {
     boundary(|| {
         if !engine.is_null() {
-            // SAFETY: Reclaim the unique allocation transferred by hp_v1_create.
+            // SAFETY: Reclaim the unique allocation transferred by create.
             unsafe { drop(Box::from_raw(engine)) };
         }
         HP_OK

@@ -1,0 +1,12 @@
+[package]
+name = "hp-solvers"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+description = "Single-epoch 3D solvers for corrected pseudoranges and surveyed local ranges"
+publish = false
+
+[[bin]]
+name = "hp-solve"
+path = "src/main.rs"

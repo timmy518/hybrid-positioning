@@ -1,0 +1,31 @@
+{
+  "places": [
+    {
+      "area_id": 7,
+      "visits": [
+        {"visit_id": 1, "signals": ["wifi_wwwwwwwwwwww", "ble_xxxxxxxxxxxx", "cell_yyyyyyyyyyyy"]},
+        {"visit_id": 2, "signals": ["wifi_wwwwwwwwwwww", "ble_xxxxxxxxxxxx"]}
+      ],
+      "anchor": {
+        "reviewed": true,
+        "latitude_deg": 0.0,
+        "longitude_deg": 0.0,
+        "horizontal_error_m": 12
+      },
+      "vertical": {
+        "calibrated": true,
+        "error_m": 0.2,
+        "terrain_msl_m": 50,
+        "floors": [{"floor": 1, "msl_m": 50}, {"floor": 2, "msl_m": 53.5}]
+      }
+    },
+    {
+      "area_id": 8,
+      "visits": [{"visit_id": 1, "signals": ["cell_ssssssssssss", "wifi_tttttttttttt"]}]
+    }
+  ],
+  "routes": [
+    {"route_id": 20, "rtt_ms": [12, 35, 40]},
+    {"route_id": 21, "rtt_ms": [30, 20, 55]}
+  ]
+}

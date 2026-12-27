@@ -1,0 +1,12 @@
+{"type":"fix","measured_ms":100,"received_ms":105,"latitude_deg":37,"longitude_deg":127,"horizontal_error_m":2,"msl_m":15,"vertical_error_m":1}
+{"type":"steps","measured_ms":2100,"received_ms":2150,"count":4,"step_m":0.75,"step_error_m":0.05,"heading_deg":90,"heading_error_deg":5}
+{"type":"climb","measured_ms":2100,"received_ms":2155,"up_m":0.1,"error_m":0.25}
+{"type":"steps","measured_ms":4100,"received_ms":4180,"count":3,"step_m":0.72,"step_error_m":0.06,"heading_deg":0,"heading_error_deg":8}
+{"type":"climb","measured_ms":4100,"received_ms":4185,"up_m":0.2,"error_m":0.25}
+{"type":"reset","measured_ms":5500,"received_ms":5500}
+{"type":"pressure","measured_ms":6500,"received_ms":6520,"pressure_pa":100000}
+{"type":"pressure","measured_ms":9500,"received_ms":9520,"pressure_pa":99900}
+{"type":"tick","measured_ms":15000,"received_ms":15000}
+{"type":"fix","measured_ms":18000,"received_ms":18100,"latitude_deg":37.0001,"longitude_deg":127.0001,"horizontal_error_m":4,"source":"radio"}
+{"type":"travel","measured_ms":20000,"received_ms":20050,"source":"inertial","distance_m":12.5,"heading_deg":180,"distance_error_m":0.2,"heading_error_deg":4}
+{"type":"travel","measured_ms":22500,"received_ms":22550,"source":"inertial","distance_m":28,"heading_deg":135,"distance_error_m":0.3,"heading_error_deg":110}

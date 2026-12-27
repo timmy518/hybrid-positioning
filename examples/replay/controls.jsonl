@@ -1,0 +1,10 @@
+{"type":"fix","measured_ms":1000,"received_ms":1010,"latitude_deg":0,"longitude_deg":179.99999,"horizontal_error_m":2,"source":"satellite"}
+{"type":"fix","measured_ms":2000,"received_ms":2020,"latitude_deg":0,"longitude_deg":-179.99999,"horizontal_error_m":2,"source":"satellite"}
+{"type":"fix","measured_ms":3000,"received_ms":3040,"latitude_deg":10,"longitude_deg":-179.99999,"horizontal_error_m":2,"source":"satellite"}
+{"type":"fix","measured_ms":4000,"received_ms":4020,"latitude_deg":0,"longitude_deg":-179.99998,"horizontal_error_m":2,"source":"satellite"}
+{"type":"fix","measured_ms":5000,"received_ms":5020,"latitude_deg":0,"longitude_deg":-179.99997,"horizontal_error_m":2,"source":"satellite"}
+{"type":"revoke","measured_ms":5100,"received_ms":5100}
+{"type":"grant","measured_ms":5200,"received_ms":5200}
+{"type":"fix","measured_ms":5090,"received_ms":5300,"latitude_deg":0,"longitude_deg":-179.99995,"horizontal_error_m":2,"source":"satellite"}
+{"type":"fix","measured_ms":6000,"received_ms":6040,"latitude_deg":0,"longitude_deg":-179.99996,"horizontal_error_m":2,"source":"satellite"}
+{"type":"fix","measured_ms":7000,"received_ms":7030,"latitude_deg":0,"longitude_deg":-179.99995,"horizontal_error_m":2,"source":"satellite"}

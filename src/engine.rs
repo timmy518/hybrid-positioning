@@ -1,6 +1,7 @@
 use crate::{
-    offset_wgs84, relative_height_m, Config, ConfigError, Decision, Displacement, Event, Position,
-    Reason, RelativeHeight, Sample, State,
+    confirmation::History, offset_wgs84, vertical::Heights, Config, ConfigError, Confirmation,
+    Decision, Displacement, Event, LocalPosition, Metadata, Mode, Policy, Position, Reason, Sample,
+    Source, State, Vertical,
 };
 
 #[derive(Default)]
@@ -9,6 +10,10 @@ enum Horizontal {
     Empty,
     Absolute(Position),
     Relative(Displacement),
+    Candidate {
+        time: u64,
+        area_id: u32,
+    },
     Held {
         since_ms: u64,
     },
@@ -19,19 +24,12 @@ impl Horizontal {
     fn watermark(&self) -> Option<u64> {
         match self {
             Self::Empty => None,
+            Self::Candidate { time, .. } => Some(*time),
             Self::Absolute(point) => Some(point.measured_ms),
             Self::Relative(step) => Some(step.measured_ms),
             Self::Held { since_ms } => Some(*since_ms),
         }
     }
-}
-
-// Keep the vertical reference independent of horizontal policy experiments.
-const MAX_PRESSURE_PAUSE_MS: u64 = 30_000;
-
-struct Barometer {
-    reference_pa: f64,
-    height: RelativeHeight,
 }
 
 /// One offline, fixed-size stream processor. It stores no history or device identifiers.
@@ -45,7 +43,12 @@ pub struct Engine {
     // Inputs buffered before a control action cannot enter a new segment.
     boundary_ms: Option<u64>,
     horizontal: Horizontal,
-    barometer: Option<Barometer>,
+    heights: Heights,
+    policy: Policy,
+    source: Option<Source>,
+    local: Option<LocalPosition>,
+    confirmation: Option<Confirmation>,
+    history: History,
 }
 
 impl Default for Engine {
@@ -56,7 +59,12 @@ impl Default for Engine {
             enabled: true,
             boundary_ms: None,
             horizontal: Horizontal::Empty,
-            barometer: None,
+            heights: Heights::default(),
+            policy: Policy::default(),
+            confirmation: None,
+            history: History::default(),
+            source: None,
+            local: None,
         }
     }
 }
@@ -67,13 +75,53 @@ impl Engine {
     /// # Errors
     /// Returns an error for a nonpositive or non-finite error budget.
     pub fn new(limits: Config) -> Result<Self, ConfigError> {
-        if !limits.max_error_m.is_finite() || limits.max_error_m <= 0.0 {
+        Self::with_policy(
+            limits,
+            Policy {
+                max_vertical_age_ms: limits.max_age_ms,
+                ..Policy::default()
+            },
+        )
+    }
+
+    /// Configure independent limits, time synchronization and source isolation.
+    ///
+    /// # Errors
+    /// Both error limits must be finite and strictly positive.
+    pub fn with_policy(limits: Config, policy: Policy) -> Result<Self, ConfigError> {
+        if [limits.max_error_m, policy.max_vertical_error_m]
+            .iter()
+            .any(|e| !e.is_finite() || *e <= 0.0)
+        {
             return Err(ConfigError);
         }
         Ok(Self {
             limits,
+            policy,
             ..Self::default()
         })
+    }
+
+    /// Require a pair of compatible fixes after startup, gaps, source changes
+    /// and conflicts. The second observation supplies the published position.
+    /// This checks continuity only. It cannot authenticate a receiver.
+    ///
+    /// # Errors
+    /// Requires positive, finite error limits and speed and a nonzero interval.
+    pub fn with_confirmation(
+        limits: Config,
+        policy: Policy,
+        confirmation: Confirmation,
+    ) -> Result<Self, ConfigError> {
+        if !confirmation.max_speed_mps.is_finite()
+            || confirmation.max_speed_mps <= 0.0
+            || confirmation.max_interval_ms == 0
+        {
+            return Err(ConfigError);
+        }
+        let mut engine = Self::with_policy(limits, policy)?;
+        engine.confirmation = Some(confirmation);
+        Ok(engine)
     }
 
     /// Apply one event in receipt order and return the current snapshot.
@@ -82,17 +130,53 @@ impl Engine {
     /// the segment without reauthorizing a disabled session. After a reset or
     /// restored permission, samples must be measured strictly after the boundary.
     pub fn push(&mut self, event: Event) -> Decision {
-        let reason = self.process(event);
-        self.snapshot(reason)
+        self.push_with(event, Metadata::default())
+    }
+
+    /// Process a measurement with explicit provenance and optional error bounds.
+    pub fn push_with(&mut self, event: Event, meta: Metadata) -> Decision {
+        let mut vertical_issue = None;
+        let reason = self.process(event, meta, &mut vertical_issue);
+        let mut d = self.snapshot(reason);
+        if self.enabled {
+            if let Some(r) = vertical_issue {
+                d.vertical.reason = r;
+            } else if matches!(
+                event.sample,
+                Sample::Altitude { .. } | Sample::Climb { .. } | Sample::Pressure { .. }
+            ) && !matches!(reason, Reason::Altitude | Reason::Climb | Reason::Pressure)
+            {
+                d.vertical.reason = reason;
+            }
+        }
+        d
+    }
+
+    /// Compatibility view for C ABI v1. Only the fix itself can supply MSL.
+    #[doc(hidden)]
+    pub fn push_legacy(&mut self, event: Event) -> Decision {
+        let mut d = self.push(event);
+        if let (Some(pos), Horizontal::Absolute(original)) = (&mut d.position, &self.horizontal) {
+            pos.msl_m = original.msl_m;
+        }
+        d
     }
 
     fn clear(&mut self) {
         self.boundary_ms = Some(self.now_ms);
         self.horizontal = Horizontal::Empty;
-        self.barometer = None;
+        self.history = History::default();
+        self.heights = Heights::default();
+        self.local = None;
+        self.source = None;
     }
 
-    fn process(&mut self, event: Event) -> Reason {
+    fn process(
+        &mut self,
+        event: Event,
+        meta: Metadata,
+        vertical_issue: &mut Option<Reason>,
+    ) -> Reason {
         let Event {
             measured_ms: t,
             received_ms,
@@ -123,10 +207,42 @@ impl Engine {
         if self.boundary_ms.is_some_and(|b| t <= b) {
             return Reason::BeforeReset;
         }
-        if self.now_ms - t > self.limits.max_age_ms {
+        let is_vertical = matches!(
+            sample,
+            Sample::Altitude { .. }
+                | Sample::Pressure { .. }
+                | Sample::Climb { .. }
+                | Sample::VerticalConflict
+        );
+        let max_age = if is_vertical {
+            self.policy.max_vertical_age_ms
+        } else {
+            self.limits.max_age_ms
+        };
+        if self.now_ms - t > max_age {
             return Reason::Stale;
         }
-        match sample {
+        let Some(source) = self.select_source(sample, meta.source) else {
+            return Reason::SourceExcluded;
+        };
+        if (meta.vertical_error_m.is_some()
+            && !matches!(
+                sample,
+                Sample::Altitude { .. } | Sample::Fix { msl_m: Some(_), .. }
+            ))
+            || (meta.pressure_error_pa.is_some() && !matches!(sample, Sample::Pressure { .. }))
+        {
+            return Reason::Invalid;
+        }
+        if matches!(
+            sample,
+            Sample::Fix { .. } | Sample::Motion { .. } | Sample::Candidate { .. }
+        ) {
+            if let Some(r) = time_error(self.horizontal.watermark(), t) {
+                return r;
+            }
+        }
+        let outcome = match sample {
             Sample::Grant => {
                 if !self.enabled {
                     self.clear();
@@ -134,21 +250,44 @@ impl Engine {
                 }
                 return Reason::Granted;
             }
-            Sample::Pressure { pressure_pa } => return self.pressure(t, pressure_pa),
+            Sample::Pressure { pressure_pa } => {
+                return self.heights.pressure(
+                    t,
+                    self.now_ms,
+                    pressure_pa,
+                    meta.pressure_error_pa,
+                    self.policy,
+                )
+            }
+            Sample::Altitude { msl_m } => return self.heights.anchor(t, msl_m, meta, self.policy),
+            Sample::Climb { up_m, error_m } => {
+                return self
+                    .heights
+                    .climb(t, self.now_ms, up_m, error_m, self.policy)
+            }
+            Sample::VerticalConflict => {
+                self.heights.hold(self.now_ms);
+                return Reason::VerticalConflict;
+            }
             Sample::Conflict => {
-                // A conflict never validates, moves or restores a position.
+                self.history = History::default();
                 self.horizontal = Horizontal::Held {
                     since_ms: self.now_ms,
                 };
+                self.source = None;
+                self.local = None;
                 return Reason::Conflict;
             }
-            _ => {}
-        }
-
-        if let Some(r) = time_error(self.horizontal.watermark(), t) {
-            return r;
-        }
-        let outcome = match sample {
+            Sample::Candidate { area_id } => {
+                if matches!(self.horizontal, Horizontal::Held { .. }) {
+                    return Reason::Conflict;
+                }
+                self.history = History::default();
+                Ok((
+                    Horizontal::Candidate { time: t, area_id },
+                    Reason::Candidate,
+                ))
+            }
             Sample::Fix {
                 latitude_deg,
                 longitude_deg,
@@ -172,14 +311,98 @@ impl Engine {
                 error_m,
                 measured_ms: t,
             }),
-            _ => unreachable!("control and pressure samples handled above"),
-        };
-        match outcome {
-            Ok((next, reason)) => {
-                self.horizontal = next;
-                reason
+            Sample::Reset | Sample::Revoke | Sample::Tick => {
+                unreachable!("handled before measurements")
             }
-            Err(reason) => reason,
+        };
+        let (next, reason) = match outcome {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+        if let (Some(check), Horizontal::Absolute(point), Sample::Fix { .. }) =
+            (self.confirmation, &next, sample)
+        {
+            if let Some(issue) = self.history.check(check, *point, source) {
+                self.horizontal = Horizontal::Held { since_ms: t };
+                self.source = None;
+                self.local = None;
+                return issue;
+            }
+        }
+        self.local = match (&next, sample) {
+            (Horizontal::Absolute(_), Sample::Fix { msl_m, .. }) => {
+                if let Some(value) = msl_m {
+                    let v = if self.now_ms - t > self.policy.max_vertical_age_ms {
+                        Reason::Stale
+                    } else {
+                        self.heights.anchor(t, value, meta, self.policy)
+                    };
+                    if v != Reason::Altitude {
+                        *vertical_issue = Some(v);
+                    }
+                }
+                Some(LocalPosition {
+                    east_m: 0.0,
+                    north_m: 0.0,
+                    error_m: 0.0,
+                    measured_ms: t,
+                    reference_ms: t,
+                })
+            }
+            (
+                Horizontal::Absolute(_),
+                Sample::Motion {
+                    east_m,
+                    north_m,
+                    error_m,
+                },
+            ) => self.local.map(|p| LocalPosition {
+                east_m: p.east_m + east_m,
+                north_m: p.north_m + north_m,
+                error_m: p.error_m + error_m,
+                measured_ms: t,
+                reference_ms: p.reference_ms,
+            }),
+            (Horizontal::Relative(d), _) => {
+                let reference_ms = if reason == Reason::NoAnchor {
+                    self.local.map_or(t, |p| p.reference_ms)
+                } else {
+                    t
+                };
+                Some(LocalPosition {
+                    east_m: d.east_m,
+                    north_m: d.north_m,
+                    error_m: d.error_m,
+                    measured_ms: t,
+                    reference_ms,
+                })
+            }
+            _ => None,
+        };
+        self.horizontal = next;
+        self.source = Some(source);
+        reason
+    }
+
+    fn select_source(&self, sample: Sample, source: Source) -> Option<Source> {
+        match sample {
+            Sample::Fix { .. } | Sample::Altitude { .. } | Sample::Candidate { .. } => {
+                let allowed = match self.policy.mode {
+                    Mode::Independent => {
+                        matches!(source, Source::Verified | Source::Satellite | Source::Radio)
+                    }
+                    Mode::DeviceGnss => source == Source::DeviceGnss,
+                    Mode::System => source == Source::System,
+                };
+                allowed.then_some(source)
+            }
+            Sample::Pressure { .. } => {
+                matches!(source, Source::Verified | Source::Barometer).then_some(Source::Barometer)
+            }
+            Sample::Motion { .. } | Sample::Climb { .. } => {
+                matches!(source, Source::Verified | Source::Inertial).then_some(Source::Inertial)
+            }
+            _ => Some(source),
         }
     }
 
@@ -206,7 +429,7 @@ impl Engine {
         }
         let reason = match self.horizontal {
             Horizontal::Held { .. } => return Err(Reason::Conflict),
-            Horizontal::Empty => Reason::NoAnchor,
+            Horizontal::Empty | Horizontal::Candidate { .. } => Reason::NoAnchor,
             Horizontal::Absolute(point) => {
                 let error = point.horizontal_error_m + step.error_m;
                 if self.now_ms - point.fix_ms > self.limits.max_gap_ms {
@@ -252,32 +475,6 @@ impl Engine {
         Ok((Horizontal::Relative(step), reason))
     }
 
-    fn pressure(&mut self, t: u64, pressure_pa: f64) -> Reason {
-        let mut reference_pa = pressure_pa;
-        let mut reference_ms = t;
-        if let Some(previous) = &self.barometer {
-            if let Some(r) = time_error(Some(previous.height.measured_ms), t) {
-                return r;
-            }
-            if t - previous.height.measured_ms <= MAX_PRESSURE_PAUSE_MS {
-                reference_pa = previous.reference_pa;
-                reference_ms = previous.height.reference_ms;
-            }
-        }
-        let Some(height_m) = relative_height_m(reference_pa, pressure_pa) else {
-            return Reason::Invalid;
-        };
-        self.barometer = Some(Barometer {
-            reference_pa,
-            height: RelativeHeight {
-                change_m: height_m,
-                measured_ms: t,
-                reference_ms,
-            },
-        });
-        Reason::Pressure
-    }
-
     // Expiration is a pure view of the clock. Inserting an intermediate tick
     // cannot alter the result of a later sensor event.
     fn expiry(&self) -> Option<Reason> {
@@ -296,6 +493,7 @@ impl Engine {
 
     fn tick_reason(&self) -> Reason {
         match self.horizontal {
+            Horizontal::Held { .. } if self.history.waiting() => Reason::AwaitingFix,
             Horizontal::Held { .. } => Reason::Conflict,
             Horizontal::Empty => Reason::Tick,
             _ => self.expiry().unwrap_or(Reason::Tick),
@@ -309,15 +507,22 @@ impl Engine {
             position: None,
             relative: None,
             relative_height: None,
+            local: None,
+            source: None,
+            area_id: None,
+            vertical: Vertical::empty(State::Disabled, reason),
+            synchronized: false,
         };
         if !self.enabled {
             return decision;
         }
-        decision.relative_height = self
-            .barometer
-            .as_ref()
-            .filter(|sensor| self.now_ms - sensor.height.measured_ms <= self.limits.max_age_ms)
-            .map(|sensor| sensor.height);
+        decision.relative_height = self.heights.relative(self.now_ms, self.policy);
+        decision.vertical = self.heights.snapshot(self.now_ms, self.policy);
+        if matches!(reason, Reason::Reset | Reason::Granted)
+            && decision.vertical.state == State::Unknown
+        {
+            decision.vertical.reason = reason;
+        }
         decision.state = match self.horizontal {
             Horizontal::Held { .. } => State::Held,
             Horizontal::Empty => State::Unknown,
@@ -330,11 +535,26 @@ impl Engine {
                     State::Estimated
                 }
             }
-            Horizontal::Relative(delta) => {
-                decision.relative = Some(delta);
+            Horizontal::Relative(d) => {
+                decision.relative = Some(d);
                 State::Relative
             }
+            Horizontal::Candidate { area_id, .. } => {
+                decision.area_id = Some(area_id);
+                State::Candidate
+            }
         };
+        if !matches!(decision.state, State::Unknown | State::Held) {
+            decision.source = self.source;
+            decision.local = self.local;
+        }
+        decision.synchronized = decision
+            .local
+            .zip(decision.vertical.measured_ms)
+            .is_some_and(|(xy, z)| xy.measured_ms.abs_diff(z) <= self.policy.sync_ms);
+        if let Some(p) = &mut decision.position {
+            p.msl_m = decision.vertical.msl_m.filter(|_| decision.synchronized);
+        }
         decision
     }
 }

@@ -2,61 +2,77 @@
 
 **English** · [한국어](README.ko.md)
 
-When a vehicle enters a tunnel, how long should an app keep drawing a moving dot? Hybrid Positioning takes a verified fix, subsequent movement and their error bounds. It reports **when a coordinate is still usable, when only local movement is supported, and why the decision changed**.
+Hybrid Positioning is a small Rust library for **estimating position and height from timestamped observations**. Give it a known location, measured movement, pressure or height readings. It reports which coordinates you can use, when each was measured and why a value changed or was withheld.
 
-The Rust core works offline with fixed-size session state and no third-party dependencies. Use it directly, call the [C API](docs/c-api.md), or replay a recording on a PC. The JSON parser lives in the replay tool.
+- **Local XYZ** measures east, north and up in meters from a common origin.
+- **Geographic position** uses WGS 84 latitude and longitude in degrees, with mean sea level (MSL) height in meters when available.
+- **Partial results** keep a valid axis usable on its own. Without an absolute reference you can still get relative movement. A missing value is `null`.
 
-## Try a tunnel crossing
+The core runs offline in fixed-size memory with no third-party dependencies. The host supplies the observations and handles permissions. A network connection or a loss of GPS signal alone gives the engine no measurement of motion.
 
-Use Rust 1.85 or newer with Cargo and a native linker. From the repository root, run the same [synthetic trip](examples/replay/tunnel.jsonl) under two policies in a single pass.
+## Try it with four observations
+
+With Rust 1.85+ and a native linker, run this from the repository root. Cargo may need the network for the first build.
 
 ```sh
-cargo run --locked -p hp-replay -- --compare-gap-ms 2000 examples/replay/tunnel.jsonl
+cargo run --locked -q -p hp-replay -- examples/replay/xyz.jsonl
 ```
 
-The first fix arrives at 1 s. By 5 s the vehicle has moved 12 m east. Both policies saw exactly the same measurements.
+The [synthetic input](examples/replay/xyz.jsonl) starts at 37° N, 127° E and 50 m MSL. Each row below describes one output line.
 
-| Time | Event | Default limit of 30 s | Limit of 2 s |
+| Time | Observation | Local XYZ (m) | What the engine knows |
 | --- | --- | --- | --- |
-| 1 s | Verified fix | `confirmed` | `confirmed` |
-| 2 s | 3 m east | `estimated` | `estimated` |
-| 5 s | Another 9 m east | `estimated` with 7 m accumulated error | `relative` with no coordinate |
-| 32 s | No new observations | `unknown` · `gap_exceeded` | `unknown` · `stale` |
-| 33 s | New fix | `confirmed` | `confirmed` |
+| 1 s | Verified 3D position | (0, 0, 0) | The fix defines the origin. |
+| 1 s | Pressure of 100,000 Pa | (0, 0, 0) | Pressure is paired with the known height. |
+| 2 s | Movement 3 m east and 4 m north | `null` | XY is current. The last height is 1 s older, beyond the default 250 ms limit. |
+| 2 s | Pressure of 99,964 Pa | (3, 4, 3.037) | The readings now agree in time. Estimated MSL height is **53.037 m**. |
 
-Comparison output shows timestamps, states and reasons without coordinates. Run the default policy alone for the full values. The first build may download Rust dependencies. The compiled program runs offline.
+The last line also gives an estimated latitude of 37.00003604° and longitude of 127.00003370°. **Z is the change in height** from the origin. The pressure model assumes stable atmospheric conditions. The displayed decimals illustrate the calculation. Field accuracy has yet to be measured.
 
-```sh
-cargo run --locked -p hp-replay -- examples/replay/tunnel.jsonl
-```
+Open [tools/viewer/index.html](tools/viewer/index.html) from a local checkout for a second, interactive example. It works offline, includes English and Korean, and reads the full JSONL **output** of `hp-replay`. The [single-file WebAssembly version](docs/viewer.md#optional-single-file-version-with-the-rust-engine) can also compute raw observations directly in the browser.
 
-## What happens when data goes missing?
+![Synthetic ramp replay showing horizontal movement and MSL height over time](docs/images/replay-en.png)
 
-- **Late fix** · In the [parking example](examples/replay/parking.jsonl), a road fix measured at 2 s arrives at 12 s. The newer entrance fix measured at 9 s stays in place with its original timestamp.
-- **New trip** · A [reset after a flight](examples/replay/arrival.jsonl) clears the departure point and pressure reference. Reconnecting alone supplies no coordinate.
-- **Permission and conflict** · [Revocation](examples/replay/privacy.jsonl) clears all readings. Granting permission starts empty. Conflicting evidence holds horizontal output until a fresh fix or reset.
-- **Height** · Pressure gives relative height change. Mean sea level height comes only from an explicit fix. Neither implies a floor number.
+*The viewer's separate ramp example uses supplied horizontal and vertical increments. Shaded gaps show when height is unavailable.*
 
-## Integrate and test
+## What if evidence is incomplete?
 
-| Component | Start here |
+| Input or event | Result |
 | --- | --- |
-| Rust library | [Short-gap example](examples/short_gap.rs) · [Policy and units](docs/engine.md) |
-| C ABI v1 | [Header](include/hybrid_positioning.h) · [C example](examples/c/smoke.c) · [Build instructions](docs/c-api.md) |
-| JSONL replay | [Input, output and flags](docs/replay.md) · [Synthetic recordings](examples/replay/) |
+| [A delayed fix arrives](examples/replay/parking.jsonl) | A fix measured at 2 s and delivered at 12 s cannot overwrite a fix measured at 9 s. |
+| [A new trip starts](examples/replay/arrival.jsonl) | Reset clears the departure position and pressure reference. The next absolute position needs fresh evidence. |
+| [Walking or measured vehicle travel](examples/replay/indoor.jsonl) | A known bearing and a distance or calibrated steps become a displacement. Large angular uncertainty can exhaust the projection budget. |
+| [Inconsistent fixes after a gap](examples/replay/controls.jsonl) | Enable `--confirm-speed-mps 4` to require a second compatible fix. Choose a speed appropriate for the trip. |
+| [Only one axis has support](examples/replay/axes.jsonl) | Horizontal and vertical states expire or enter a hold independently. Matching time alone cannot join different local origins. |
+| [Permission is revoked](examples/replay/privacy.jsonl) | Session observations are cleared. Granting access again starts empty. |
+| Only an area or a network path is plausible | A candidate may identify an area. Internet latency alone never produces latitude, longitude or height. |
+
+## Integrate
+
+| Task | Entry point |
+| --- | --- |
+| Use the Rust library | [XYZ example](examples/xyz.rs) · [Decision rules, limits and units](docs/engine.md) |
+| Call the native library | [C header](include/hybrid_positioning.h) · [ABI v2 and v1 compatibility](docs/c-api.md) · [C example](examples/c/smoke.c) |
+| Try a device adapter | [Kotlin / Android](docs/android.md) · [Swift and C#](docs/bindings.md) |
+| Reproduce decisions | [JSONL schema and CLI](docs/replay.md) · [Synthetic recordings](examples/replay/) · [Expected results](examples/expected/) |
+| Solve a position from ranges | [Corrected satellite pseudoranges or surveyed local anchors](docs/solvers.md) |
+| Evaluate local evidence | [Radio fingerprints, route hints, terrain and floor checks](docs/site.md) |
+| Compare versions or outages | [CSV conversion, reference metrics and signal masking](docs/evaluation.md) |
 
 ```sh
-cargo run --locked --example short_gap
+cargo run --locked --example xyz
 cargo test --locked --workspace
-cargo build --locked --release -p hp-ffi
+cargo build --locked --release --workspace
+python tests/check_native.py target/release
+python tests/verify_examples.py target/release
 ```
 
-**Scope of 0.1.0** · The host verifies permission and fix provenance, supplies complete east/north increments and advances time. Device adapters, raw satellite processing, radio databases and automatic conflict detection are outside this version. The examples test decisions with synthetic data. Field accuracy and battery use remain unmeasured.
+**Scope and privacy.** The independent mode accepts verified anchors, satellite solutions and local radio fixes. Device GNSS and system locations have separate comparison modes. The engine needs a trusted source for each absolute reference. It cannot locate an arbitrary device by IP, decode raw radio samples, or guarantee continued tracking during a long outage. The optional solvers, viewer and evaluation tools run separately from the core.
 
-**Privacy** · Full replay output can contain locations. Keep real inputs and outputs in the ignored `local/` directory. Revocation cannot erase files or earlier output.
+Keep real recordings, site catalogs and replay output in the ignored `local/` directory. Full output may identify a place or movement. Revocation cannot erase files or previously emitted values.
+
+See [verification and field testing](docs/verification.md) and [changes since 0.1.0](CHANGELOG.md) for reproduction steps and migration notes.
 
 ## License
 
-Hybrid Positioning is licensed under the [Apache License, Version 2.0](LICENSE) (`Apache-2.0`).
-
-Copyright 2026 [timmy518](https://github.com/timmy518).
+[Apache License, Version 2.0](LICENSE) · Copyright 2026 [timmy518](https://github.com/timmy518).

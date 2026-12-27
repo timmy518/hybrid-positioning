@@ -199,3 +199,59 @@ fn suppression_clears_reused_storage_and_grant_does_not_restore_data() {
     session.push(event(HP_RESET, 90), &mut out);
     assert_eq!(out, empty(State::Unknown, Reason::Reset));
 }
+
+#[test]
+fn v1_keeps_only_the_original_fix_height_and_rejects_v2_kinds() {
+    let mut session = Session::new(None);
+    let mut out = HpDecision::default();
+    session.push(fix(1000), &mut out);
+    for (time, pressure_pa) in [(1000, 100000.0), (1100, 99964.0)] {
+        session.push(
+            HpEvent {
+                pressure_pa,
+                ..event(HP_PRESSURE, time)
+            },
+            &mut out,
+        );
+        assert_eq!((out.has_msl, out.msl_m), (1, 7.0));
+    }
+    assert!(out.relative_height_m > 3.0);
+    session.push(event(HP_MOTION, 1100), &mut out);
+    assert_eq!((out.has_msl, out.msl_m), (0, 0.0));
+    assert_eq!(out.has_relative_height, 1);
+    for kind in [HP_ALTITUDE, HP_CLIMB, HP_CANDIDATE, HP_VERTICAL_CONFLICT] {
+        // SAFETY: A v1 buffer with a disallowed tag and a unique, live handle.
+        let status = unsafe { hp_v1_push(session.0, &event(kind, 1200), &mut out) };
+        assert_eq!(status, HP_INVALID_EVENT);
+        assert_eq!(out, HpDecision::default());
+    }
+}
+
+#[test]
+fn v1_pressure_ordering_errors_precede_numeric_rejection() {
+    let mut session = Session::new(None);
+    let mut out = HpDecision::default();
+    session.push(
+        HpEvent {
+            pressure_pa: 100000.0,
+            ..event(HP_PRESSURE, 10)
+        },
+        &mut out,
+    );
+    for (time, reason) in [
+        (9, Reason::OutOfOrder),
+        (10, Reason::Duplicate),
+        (11, Reason::Invalid),
+    ] {
+        session.push(
+            HpEvent {
+                received_ms: 11,
+                pressure_pa: 0.0,
+                ..event(HP_PRESSURE, time)
+            },
+            &mut out,
+        );
+        assert_eq!(out.reason, reason.code());
+        assert_eq!(out.relative_height_ms, 10);
+    }
+}

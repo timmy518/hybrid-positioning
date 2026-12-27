@@ -1,0 +1,4 @@
+{"type":"fix","measured_ms":1000,"received_ms":1000,"latitude_deg":37.0,"longitude_deg":127.0,"horizontal_error_m":4.0,"msl_m":50.0,"vertical_error_m":1.5}
+{"type":"pressure","measured_ms":1000,"received_ms":1000,"pressure_pa":100000,"pressure_error_pa":2}
+{"type":"motion","measured_ms":2000,"received_ms":2000,"east_m":3.0,"north_m":4.0,"error_m":0.5}
+{"type":"pressure","measured_ms":2000,"received_ms":2000,"pressure_pa":99964,"pressure_error_pa":2}

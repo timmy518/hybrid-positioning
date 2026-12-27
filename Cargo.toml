@@ -1,16 +1,16 @@
 [package]
 name = "hybrid-positioning"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.85"
 license = "Apache-2.0"
-description = "Offline, replayable positioning policy for timestamped sensor observations"
+description = "Offline 3D positioning with independent horizontal and vertical estimates"
 repository = "https://github.com/timmy518/hybrid-positioning"
 readme = "README.md"
 publish = false
 
 [workspace]
-members = ["crates/replay", "crates/ffi"]
+members = ["crates/replay", "crates/ffi", "crates/solvers"]
 resolver = "2"
 
 [profile.release]

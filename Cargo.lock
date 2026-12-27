@@ -4,14 +4,14 @@ version = 4
 
 [[package]]
 name = "hp-ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hybrid-positioning",
 ]
 
 [[package]]
 name = "hp-replay"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hybrid-positioning",
  "serde",
@@ -19,8 +19,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "hp-solvers"
+version = "0.2.0"
+
+[[package]]
 name = "hybrid-positioning"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "itoa"

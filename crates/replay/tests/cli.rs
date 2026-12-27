@@ -61,10 +61,11 @@ fn tunnel_matches_stdin_and_responds_to_gap_policy() {
     assert_eq!(default[4]["position"]["msl_m"], Value::Null);
 
     let short = rows(&run(&["--max-gap-ms", "2000", TUNNEL], ""));
-    assert_eq!(short[1], default[1]);
+    assert_eq!(short[1]["position"], default[1]["position"]);
+    assert_eq!(short[1]["policy"]["max_gap_ms"], 2000);
     assert_eq!(short[2]["reason"], "gap_exceeded");
     assert_eq!(short[2]["position"], Value::Null);
-    assert_eq!(short[4], default[4]);
+    assert_eq!(short[4]["position"], default[4]["position"]);
 }
 
 #[test]
@@ -168,7 +169,7 @@ fn comparison_matches_separate_replays_without_exposing_readings() {
     let diff = rows(&run(&["--compare-gap-ms", "2000", TUNNEL], ""));
     assert_eq!(diff.len(), a.len());
     for (i, row) in diff.iter().enumerate() {
-        assert_eq!(row["schema"], 1);
+        assert_eq!(row["schema"], 2);
         assert_eq!(row["core_version"], hybrid_positioning::VERSION);
         assert_eq!(row["line"], i + 1);
         assert_eq!(row["changed"], i == 2 || i == 3);
@@ -226,4 +227,127 @@ fn a_recent_but_older_fix_cannot_move_the_entrance_back_to_the_road() {
     assert_eq!(data[1]["position"]["measured_ms"], 9000);
     assert_eq!(data[2]["reason"], "error_exceeded");
     assert_eq!(data[2]["state"], "relative");
+}
+
+#[test]
+fn xyz_partial_and_complete_outputs_retain_their_own_timestamps() {
+    let input = include_str!("../../../examples/replay/xyz.jsonl");
+    let data = rows(&run(&["-"], &format!("\u{feff}{input}")));
+    assert_eq!(data.len(), 4);
+    assert_eq!(data[0]["xyz"]["z_m"], 0.0);
+    assert_eq!(data[2]["local"]["east_m"], 3.0);
+    assert_eq!(data[2]["vertical"]["measured_ms"], 1000);
+    assert!(data[2]["xyz"].is_null() && data[2]["position"]["msl_m"].is_null());
+    assert_eq!(data[3]["xyz"]["y_m"], 4.0);
+    assert_eq!(data[3]["xyz"]["reference_ms"], 1000);
+    assert_eq!(data[3]["vertical"]["source"], "barometer");
+    assert_eq!(data[3]["source"], "inertial");
+    assert_eq!(data[3]["policy"]["sync_ms"], 250);
+    assert!(data[3].get("pressure_pa").is_none());
+    let wider = rows(&run(&["--sync-ms", "1000", "-"], input));
+    assert!(wider[2]["synchronized"].as_bool().unwrap());
+    let strict = rows(&run(&["--vertical-error-m", "1", "-"], input));
+    assert_eq!(strict[0]["vertical"]["reason"], "error_exceeded");
+    assert!(strict[3]["position"]["msl_m"].is_null());
+}
+
+#[test]
+fn schema_versions_and_source_filters_are_explicit() {
+    let line = r#"{"schema":2,"type":"altitude","measured_ms":0,"received_ms":0,"msl_m":0,"source":"system"}"#;
+    let excluded = rows(&run(&["-"], line));
+    assert_eq!(excluded[0]["reason"], "source_excluded");
+    assert_eq!(excluded[0]["input_source"], "system");
+    let system = rows(&run(&["--mode", "system", "-"], line));
+    assert_eq!(system[0]["vertical"]["msl_m"], 0.0);
+    assert_eq!(system[0]["state"], "unknown");
+    for value in [
+        line.replace("system", "private_secret_label"),
+        line.replace("schema\":2", "schema\":3"),
+        line.replace("schema\":2", "schema\":1"),
+        line.replace("msl_m\":0", "msl_m\":0,\"msl_m\":1"),
+        line.replace("schema\":2", "schema\":2,\"schema\":1"),
+        line.replace(
+            "source\":\"system\"",
+            "source\":\"system\",\"source\":\"verified\"",
+        ),
+        format!("{TICK}\n\u{feff}{TICK}"),
+    ] {
+        let out = run(&["-"], &value);
+        assert!(!out.status.success(), "{}", value);
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("private_secret_label"));
+    }
+    let legacy = rows(&run(&["-"], &TICK.replace('{', "{\"schema\":1,")));
+    assert_eq!(legacy[0]["schema"], 2);
+}
+
+#[test]
+fn invalid_policy_options_and_missing_travel_bearings_fail_closed() {
+    for args in [
+        &["--confirm-speed-mps", "0", "-"][..],
+        &["--confirm-speed-mps", "inf", "-"],
+        &[
+            "--confirm-speed-mps",
+            "1",
+            "--confirm-interval-ms",
+            "0",
+            "-",
+        ],
+        &["--confirm-interval-ms", "5000", "-"],
+        &["--mode", "automatic", "-"],
+        &["--vertical-error-m", "-1", "-"],
+        &["--vertical-gap-ms", "-1", "-"],
+        &["--sync-ms", "1", "--sync-ms", "1", "-"],
+    ] {
+        assert!(!run(args, "").status.success(), "{args:?}");
+    }
+    let s = r#"{"type":"steps","measured_ms":0,"received_ms":0,"count":1,"step_m":0.8,"step_error_m":0.1,"heading_error_deg":20}"#;
+    assert!(!run(&["-"], s).status.success());
+}
+
+#[test]
+fn optional_confirmation_rejects_a_jump_and_restarts_after_permission_loss() {
+    let data = rows(&run(
+        &[
+            "--confirm-speed-mps",
+            "4",
+            "../../examples/replay/controls.jsonl",
+        ],
+        "",
+    ));
+    let reasons: Vec<_> = data
+        .iter()
+        .map(|row| row["reason"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            "awaiting_fix",
+            "fix",
+            "conflict",
+            "conflict",
+            "fix",
+            "revoked",
+            "granted",
+            "before_reset",
+            "awaiting_fix",
+            "fix"
+        ]
+    );
+    for (i, row) in data.iter().enumerate() {
+        assert_eq!(row["position"].is_object(), matches!(i, 1 | 4 | 9));
+    }
+    assert_eq!(data[0]["policy"]["confirmation"]["max_speed_mps"], 4.0);
+    assert_eq!(data[0]["policy"]["confirmation"]["max_interval_ms"], 5000);
+}
+
+#[test]
+fn a_walking_example_includes_a_pressure_only_interval_and_loss_of_direction() {
+    let data = rows(&run(&["../../examples/replay/indoor.jsonl"], ""));
+    assert_eq!(data[2]["xyz"]["x_m"], 3.0);
+    assert_eq!(data[7]["state"], "unknown");
+    assert_eq!(data[7]["vertical"]["state"], "relative");
+    assert!(data[7]["vertical"]["msl_m"].is_null());
+    let end = data.last().unwrap();
+    assert_eq!(end["reason"], "error_exceeded");
+    assert_eq!(end["state"], "relative");
 }

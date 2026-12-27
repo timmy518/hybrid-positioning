@@ -1,0 +1,15 @@
+{"type":"altitude","measured_ms":100,"received_ms":100,"msl_m":-8.0,"vertical_error_m":1.0}
+{"type":"climb","measured_ms":200,"received_ms":200,"up_m":3.0,"error_m":0.5}
+{"type":"candidate","measured_ms":210,"received_ms":210,"source":"radio","area_id":15}
+{"type":"fix","measured_ms":300,"received_ms":300,"latitude_deg":1.5,"longitude_deg":1.0,"horizontal_error_m":3,"source":"satellite"}
+{"type":"vertical_conflict","measured_ms":400,"received_ms":400}
+{"type":"pressure","measured_ms":500,"received_ms":500,"pressure_pa":99000}
+{"type":"altitude","measured_ms":600,"received_ms":600,"msl_m":-4.5,"vertical_error_m":1.0}
+{"type":"conflict","measured_ms":700,"received_ms":700}
+{"type":"climb","measured_ms":800,"received_ms":800,"up_m":-2.5,"error_m":0.5}
+{"type":"reset","measured_ms":900,"received_ms":900}
+{"type":"motion","measured_ms":1000,"received_ms":1000,"east_m":2,"north_m":1,"error_m":0.5}
+{"type":"climb","measured_ms":1000,"received_ms":1000,"up_m":1.5,"error_m":0.2}
+{"type":"revoke","measured_ms":1050,"received_ms":1050}
+{"type":"grant","measured_ms":1100,"received_ms":1100}
+{"type":"fix","measured_ms":1200,"received_ms":1200,"latitude_deg":10,"longitude_deg":20,"horizontal_error_m":3,"source":"system"}
