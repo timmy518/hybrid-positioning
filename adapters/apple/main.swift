@@ -19,6 +19,15 @@ func checkSources() throws {
     precondition(missing.has_msl == 0 && missing.has_vertical_error == 0)
     precondition(system.has_msl == 1 && system.has_vertical_error == 1 && system.vertical_error_m == 4)
 
+    if #available(iOS 15, macOS 12, watchOS 8, tvOS 15, *) {
+        let info = CLLocationSourceInformation(softwareSimulationState: true, andExternalAccessoryState: false)
+        let mock = CLLocation(coordinate: CLLocationCoordinate2D(latitude: 37, longitude: 127),
+                              altitude: 0, horizontalAccuracy: 3, verticalAccuracy: 4,
+                              course: 0, courseAccuracy: 1, speed: 0, speedAccuracy: 1,
+                              timestamp: Date(timeIntervalSince1970: 0), sourceInfo: info)
+        precondition(AppleInput.comparison(mock, measuredMS: 0, receivedMS: 0) == nil)
+    }
+
     // Deliberately misroute one synthetic fix to verify the exclusion policy.
     let excluded = try independent.push(system)
     precondition(excluded.reason == hpExcluded && excluded.has_position == 0 && excluded.altitude == nil)
@@ -47,12 +56,24 @@ func checkXYZ() throws {
     motion.error_m = 0.5
     let moved = try track.push(motion)
     precondition(moved.synchronized == 0 && moved.altitude == 50 && moved.positionAltitude == nil)
-    let xyz = try track.push(AppleInput.pressure(kPa: 99.964, measuredMS: 2000, receivedMS: 2000))
-    guard let east = xyz.east, let north = xyz.north, let up = xyz.up, let altitude = xyz.altitude
+    let unsynchronized = try moved.xyz()
+    precondition(unsynchronized == nil)
+    let snapshot = try track.push(AppleInput.pressure(kPa: 99.964, measuredMS: 2000, receivedMS: 2000))
+    guard let east = snapshot.east, let north = snapshot.north, let up = snapshot.up, let altitude = snapshot.altitude
     else { fatalError("Missing XYZ") }
     precondition(east == 3 && north == 4 && abs(up - 3.0368645) < 1e-6)
-    precondition(abs(altitude - 53.0368645) < 1e-6 && xyz.positionAltitude == altitude)
-    precondition(xyz.has_position == 1 && xyz.synchronized == 1)
+    precondition(abs(altitude - 53.0368645) < 1e-6 && snapshot.positionAltitude == altitude)
+    precondition(snapshot.has_position == 1 && snapshot.synchronized == 1)
+    guard let point = try snapshot.xyz() else { fatalError("Missing combined coordinates") }
+    precondition(point.x_m == east && point.y_m == north && point.z_m == up)
+    precondition(point.reference_ms == 1000 && point.horizontal_ms == 2000 && point.vertical_ms == 2000)
+    var horizontalOnly = hp_v2_event(kind: hpFix, measuredMS: 2100, receivedMS: 2100)
+    horizontalOnly.latitude_deg = fix.latitude_deg
+    horizontalOnly.longitude_deg = fix.longitude_deg
+    horizontalOnly.horizontal_error_m = 3
+    let freshOrigin = try track.push(horizontalOnly)
+    let differentOrigins = try freshOrigin.xyz()
+    precondition(freshOrigin.synchronized == 1 && freshOrigin.up != nil && differentOrigins == nil)
     print(String(format: "Synthetic E=%.1f N=%.1f U=%.6f MSL=%.6f m", east, north, up, altitude))
 
     let revoked = try track.push(hp_v2_event(kind: hpRevoke, measuredMS: 3000, receivedMS: 3000))

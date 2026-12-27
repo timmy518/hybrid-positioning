@@ -21,6 +21,7 @@
     <string name="start_error">시작할 수 없습니다. 센서 지원 여부와 권한을 확인하세요.</string>
     <string name="gps_disabled">GPS가 꺼져 있거나 사용할 수 없습니다.</string>
     <string name="gps_active" formatted="false">단말 GPS만 비교 · 68% 수평 반경 · 최대 60초</string>
+    <string name="gps_mock">Android가 모의 위치로 표시한 값입니다. GPS 비교를 중지하고 측정값을 지웠습니다.</string>
     <string name="gps_ended">GPS 권한 또는 비교 시간이 만료되었습니다.</string>
     <string name="pressure_on">독립 측위 · 기압계 사용 중</string>
     <string name="pressure_off">독립 측위 · 기압계 없음</string>

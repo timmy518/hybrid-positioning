@@ -53,7 +53,10 @@ The [test executable](../adapters/apple/main.swift) constructs synthetic
   the event when the reading is unavailable.
 * If the host opts into comparisons, send `AppleInput.comparison` results
   only to a separate `Positioning(mode: hpSystemMode)` instance. These fixes
-  always have the system source. Invalid horizontal measurements are dropped.
+  always have the system source. Invalid horizontal measurements and readings
+  [flagged as software simulations](https://developer.apple.com/documentation/corelocation/cllocationsourceinformation/issimulatedbysoftware)
+  are dropped. Older systems may lack this flag. The host manages expiration
+  of previous readings and clears the comparison on a change of source.
   The mapper accepts finite [MSL altitude](https://developer.apple.com/documentation/corelocation/cllocation/altitude)
   only with finite, positive vertical accuracy. A valid altitude of 0 m
   survives. A missing altitude leaves both presence flags clear.
@@ -114,3 +117,7 @@ here. No third-party packages are required.
   use `has_local`. Up and MSL altitude have separate vertical flags.
   `positionAltitude` in Swift and `PositionAltitude` in C# read the
   synchronized position's MSL field.
+* Use `try decision.xyz()` in Swift or `decision.Xyz` in C# for a combined
+  local coordinate. Both call `hp_v2_get_xyz`. A new horizontal origin
+  can leave a recent vertical reading visible while the combined point
+  is absent. Both examples test that case.

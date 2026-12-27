@@ -1,5 +1,8 @@
 package org.example.positioning
 
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +14,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -48,6 +52,47 @@ class DeviceSmoke {
             screen.moveToState(Lifecycle.State.CREATED)
             screen.moveToState(Lifecycle.State.RESUMED)
             screen.onActivity { a -> assertFalse(a.hasText("53.04 m")) }
+        }
+    }
+
+    @Test fun providerNameIsInsufficientToIdentifyDeviceGps() {
+        val position = Location(LocationManager.GPS_PROVIDER)
+        assertFalse(position.isMarkedMock())
+        if (Build.VERSION.SDK_INT >= 31) {
+            position.isMock = true
+            assertTrue(position.isMarkedMock())
+            assertTrue(Location(position).isMarkedMock())
+        }
+    }
+
+    @Test fun pressureAloneProvidesOnlyRelativeHeight() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            var listening = false
+            screen.onActivity { a ->
+                a.press(R.string.manual_button)
+                listening = a.hasText(a.getString(R.string.pressure_on))
+            }
+            assumeTrue("Requires a working barometer", listening)
+            val timeout = SystemClock.elapsedRealtime() + 5_000L
+            var received = false
+            while (!received && SystemClock.elapsedRealtime() < timeout) {
+                SystemClock.sleep(100)
+                screen.onActivity { a ->
+                    received = a.hasText("Z   relative · barometer") || a.hasText("Z   상대 · 기압계")
+                }
+            }
+            assertTrue("Expected an unanchored pressure sample", received)
+            screen.onActivity { a ->
+                assertTrue(a.hasText("MSL —") || a.hasText("해발 —"))
+                assertTrue(a.hasText("XYZ   —"))
+                assertTrue(a.hasText("WGS84   —, —"))
+                a.press(R.string.revoke_button)
+            }
+            SystemClock.sleep(400)
+            screen.onActivity { a ->
+                assertTrue(a.hasText(a.getString(R.string.revoked)))
+                assertFalse(a.hasText("WGS84"))
+            }
         }
     }
 

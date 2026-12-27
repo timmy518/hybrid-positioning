@@ -45,6 +45,14 @@ namespace HybridPositioning
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct Coordinates
+    {
+        public uint HasXyz, Reserved;
+        public double X, Y, Z;
+        public ulong ReferenceMs, HorizontalMs, VerticalMs;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct Decision
     {
         public uint State, Reason, HasPosition, HasMsl, HasRelative, HasRelativeHeight;
@@ -63,6 +71,7 @@ namespace HybridPositioning
         public ulong VerticalMeasuredMs, VerticalReferenceMs;
         public double VerticalMslM, VerticalUpM, VerticalErrorM;
 
+        public Coordinates? Xyz { get { return Positioning.GetXyz(this); } }
         public double? East { get { return HasLocal == 1 ? (double?)LocalEastM : null; } }
         public double? North { get { return HasLocal == 1 ? (double?)LocalNorthM : null; } }
         public double? Up { get { return HasVerticalUp == 1 ? (double?)VerticalUpM : null; } }
@@ -104,6 +113,8 @@ namespace HybridPositioning
         private static extern uint hp_v2_push(EngineHandle engine, ref Observation sample, out Decision decision);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         private static extern uint hp_v2_destroy(IntPtr engine);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        private static extern uint hp_v2_get_xyz(ref Decision decision, out Coordinates point);
 
         private readonly object gate = new object();
         private readonly EngineHandle engine;
@@ -113,6 +124,7 @@ namespace HybridPositioning
             // v2 is additive. hp_abi_version still returns the base version.
             if (IntPtr.Size != 8 || Marshal.SizeOf(typeof(Config)) != 64 ||
                 Marshal.SizeOf(typeof(Observation)) != 128 || Marshal.SizeOf(typeof(Decision)) != 272 ||
+                Marshal.SizeOf(typeof(Coordinates)) != 56 ||
                 Marshal.OffsetOf(typeof(Observation), "Source").ToInt32() != 88 ||
                 Marshal.OffsetOf(typeof(Decision), "LocalMeasuredMs").ToInt32() != 192 ||
                 hp_abi_version() != 1)
@@ -137,6 +149,13 @@ namespace HybridPositioning
                 Check(status);
                 return decision;
             }
+        }
+
+        internal static Coordinates? GetXyz(Decision decision)
+        {
+            Coordinates point;
+            Check(hp_v2_get_xyz(ref decision, out point));
+            return point.HasXyz == 1 ? (Coordinates?)point : null;
         }
 
         private static void Check(uint status)

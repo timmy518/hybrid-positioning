@@ -22,7 +22,7 @@ For a geographic result, enter the verified anchor while at that point. Use only
 
 **Pressure.** The app requests a non-wakeup barometer at 4 Hz and limits accepted samples to one every 200 ms. It holds no wake lock. [Pressure in hPa](https://developer.android.com/develop/sensors-and-location/sensors/sensors_environment) is multiplied by 100 for Pa. A verified MSL and a pressure measurement within 250 ms of each other can establish an absolute reference. The first pressure alone gives relative zero. Only the synthetic walk supplies a pressure error. Weather, ventilation and cabin pressure can change the result.
 
-**GPS.** Comparison never receives manual anchors, steps or pressure. [Android horizontal accuracy](https://developer.android.com/reference/android/location/Location#getAccuracy()) is a 68th-percentile estimate. On API 34+ the adapter checks [explicit MSL](https://developer.android.com/reference/android/location/Location#getMslAltitudeMeters()) and its optional accuracy. Missing MSL stays absent. The app never converts ellipsoid altitude implicitly. A device provider may use assistance and cannot establish independent ground truth.
+**GPS.** Comparison never receives manual anchors, steps or pressure. [Android horizontal accuracy](https://developer.android.com/reference/android/location/Location#getAccuracy()) is a 68th-percentile estimate. On API 34+ the adapter checks [explicit MSL](https://developer.android.com/reference/android/location/Location#getMslAltitudeMeters()) and its optional accuracy. Missing MSL stays absent. The app never converts ellipsoid altitude implicitly. A location [marked as mock by Android](https://developer.android.com/reference/android/location/Location#isMock()) ends the comparison and clears its readings. An unmarked location can still be inaccurate or simulated. A device provider may use assistance and cannot establish independent ground truth.
 
 **Reset and revocation.** Reset ends the current segment. Revoke & clear withdraws session consent. Both invalidate queued callbacks, stop ticks, unregister listeners, clear the form and display, signal the boundary and destroy the engine. Change OS permissions in Android settings. The app protects live windows against screen capture and excludes its data from backups. Clearing references cannot guarantee memory erasure or control the OS or an input method.
 
@@ -47,7 +47,7 @@ Find the APK at `target/android-adapter/build/outputs/apk/debug/hybrid-sample-de
 
 ## Run the device checks
 
-Use a disposable Android emulator with a known serial. Set `ANDROID_SERIAL` to that emulator. The [instrumentation tests](../adapters/android/src/androidTest/java/org/example/positioning/DeviceSmoke.kt) exercise lifecycle, revocation, reset, a synthetic XYZ walk and a manual anchor and step. They can read simulated pressure. They use no GPS or activity permission.
+Use a disposable Android emulator with a known serial. Set `ANDROID_SERIAL` to that emulator. The [instrumentation tests](../adapters/android/src/androidTest/java/org/example/positioning/DeviceSmoke.kt) exercise lifecycle, revocation, reset, a synthetic XYZ walk and a manual anchor and step. They also check the platform mock marker and relative pressure without an altitude reference. The pressure test is skipped if the emulator cannot register a barometer. These tests use no GPS or activity permission.
 
 ```sh
 adb -s "$ANDROID_SERIAL" install -r target/android-adapter/build/outputs/apk/debug/hybrid-sample-debug.apk

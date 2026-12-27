@@ -66,10 +66,19 @@ internal static class Smoke
             });
             Check(motion.Synchronized == 0 && motion.Altitude == 50 && motion.PositionAltitude == null,
                   "An older altitude was attached to the new position.");
+            Check(!motion.Xyz.HasValue, "Mismatched times produced a combined point.");
             Decision xyz = track.Push(Pressure(2000, 99964));
             Check(xyz.East == 3 && xyz.North == 4 && Near(xyz.Up, 3.0368645) &&
                   Near(xyz.Altitude, 53.0368645) && xyz.PositionAltitude == xyz.Altitude &&
                   xyz.HasPosition == 1 && xyz.Synchronized == 1, "Unexpected XYZ.");
+            Coordinates? point = xyz.Xyz;
+            Check(point.HasValue && point.Value.X == xyz.East && point.Value.Y == xyz.North &&
+                  point.Value.Z == xyz.Up && point.Value.ReferenceMs == 1000 &&
+                  point.Value.HorizontalMs == 2000 && point.Value.VerticalMs == 2000,
+                  "Bad combined point or clock.");
+            Decision freshOrigin = track.Push(Fix(2100, null));
+            Check(freshOrigin.Synchronized == 1 && freshOrigin.Up.HasValue && !freshOrigin.Xyz.HasValue,
+                  "Synchronized readings from different origins were joined.");
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
                 "Synthetic E={0:F1} N={1:F1} U={2:F6} MSL={3:F6} m",
                 xyz.East, xyz.North, xyz.Up, xyz.Altitude));

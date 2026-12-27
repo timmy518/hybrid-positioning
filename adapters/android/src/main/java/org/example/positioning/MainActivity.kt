@@ -36,6 +36,11 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.InputMethodManager
 
+// A test provider can use the same provider name as a satellite receiver.
+@Suppress("DEPRECATION")
+internal fun Location.isMarkedMock(): Boolean =
+    if (Build.VERSION.SDK_INT >= 31) isMock else isFromMockProvider
+
 class MainActivity : Activity() {
     private enum class Mode { LOCAL, WALK, GPS }
     private val main = Handler(Looper.getMainLooper())
@@ -383,6 +388,10 @@ class MainActivity : Activity() {
                 return
             }
             if (location.provider != GPS_PROVIDER) return
+            if (location.isMarkedMock()) {
+                stop(R.string.gps_mock)
+                return
+            }
             val received = elapsedRealtimeNanos()
             val height = if (Build.VERSION.SDK_INT >= 34 && location.hasMslAltitude())
                 location.mslAltitudeMeters else null

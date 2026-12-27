@@ -21,6 +21,7 @@
     <string name="start_error">Could not start. Check sensor availability and permissions.</string>
     <string name="gps_disabled">GPS disabled or unavailable.</string>
     <string name="gps_active" formatted="false">GPS_PROVIDER only · 68% horizontal radius · 60 s limit</string>
+    <string name="gps_mock">Android marked this location as simulated. GPS comparison stopped and readings were cleared.</string>
     <string name="gps_ended">GPS authorization or comparison time ended.</string>
     <string name="pressure_on">Independent · barometer on</string>
     <string name="pressure_off">Independent · no pressure sensor</string>

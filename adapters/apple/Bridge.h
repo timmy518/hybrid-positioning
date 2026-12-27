@@ -7,6 +7,7 @@ static const uint32_t hpBaseVersion = HP_ABI_VERSION;
 static const uint32_t hpConfigBytes = HP_V2_CONFIG_SIZE;
 static const uint32_t hpEventBytes = HP_V2_EVENT_SIZE;
 static const uint32_t hpDecisionBytes = HP_V2_DECISION_SIZE;
+static const uint32_t hpXyzBytes = HP_V2_XYZ_SIZE;
 static const uint32_t hpOK = HP_OK;
 static const uint32_t hpInternal = HP_INTERNAL;
 static const uint32_t hpFix = HP_FIX;

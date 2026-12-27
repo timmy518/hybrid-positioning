@@ -20,7 +20,8 @@ final class Positioning {
         guard hp_abi_version() == hpBaseVersion,
               MemoryLayout<hp_v2_config>.stride == Int(hpConfigBytes),
               MemoryLayout<hp_v2_event>.stride == Int(hpEventBytes),
-              MemoryLayout<hp_v2_decision>.stride == Int(hpDecisionBytes)
+              MemoryLayout<hp_v2_decision>.stride == Int(hpDecisionBytes),
+              MemoryLayout<hp_v2_xyz>.stride == Int(hpXyzBytes)
         else { throw PositioningError.incompatibleABI }
 
         var config = hp_v2_config()
@@ -69,6 +70,13 @@ extension hp_v2_event {
 }
 
 extension hp_v2_decision {
+    func xyz() throws -> hp_v2_xyz? {
+        var snapshot = self
+        var result = hp_v2_xyz()
+        try checkStatus(hp_v2_get_xyz(&snapshot, &result))
+        return result.has_xyz == 1 ? result : nil
+    }
+
     var east: Double? { has_local == 1 ? local_east_m : nil }
     var north: Double? { has_local == 1 ? local_north_m : nil }
     var up: Double? { has_vertical_up == 1 ? vertical_up_m : nil }

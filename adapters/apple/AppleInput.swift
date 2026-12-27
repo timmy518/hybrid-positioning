@@ -13,6 +13,10 @@ enum AppleInput {
     // Submit only to a separate comparison engine created with hpSystemMode.
     static func comparison(_ location: CLLocation, measuredMS: UInt64,
                            receivedMS: UInt64) -> hp_v2_event? {
+        if #available(iOS 15, macOS 12, watchOS 8, tvOS 15, *),
+           location.sourceInformation?.isSimulatedBySoftware == true {
+            return nil
+        }
         guard CLLocationCoordinate2DIsValid(location.coordinate),
               location.horizontalAccuracy.isFinite, location.horizontalAccuracy >= 0
         else { return nil }
